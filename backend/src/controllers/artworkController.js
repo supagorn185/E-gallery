@@ -1,0 +1,298 @@
+import fs from 'fs';
+import path from 'path';
+import pool from '../config/db.js';
+import { ROLES } from '../middleware/authMiddleware.js';
+import { UPLOAD_ROOT } from '../middleware/uploadMiddleware.js';
+
+export const listArtworks = async (req, res, next) => {
+  try {
+    const { category, search, sort = 'popular', page = 1, limit = 12, artist_id, include_all } = req.query;
+    const safeLimit = Math.min(Math.max(Number(limit) || 12, 1), 50);
+    const safePage = Math.max(Number(page) || 1, 1);
+    const offset = (safePage - 1) * safeLimit;
+
+    const conditions = [];
+    const params = [];
+
+    if (!include_all) {
+      conditions.push("a.status = 'published'");
+      conditions.push('u.is_active = 1 AND u.is_banned = 0');
+    }
+
+    if (category && category !== 'all') {
+      conditions.push('a.category = ?');
+      params.push(category);
+    }
+
+    if (artist_id) {
+      conditions.push('a.artist_id = ?');
+      params.push(Number(artist_id));
+    }
+
+    if (search && search.trim()) {
+      conditions.push('(a.title LIKE ? OR a.description LIKE ? OR u.display_name LIKE ?)');
+      const term = `%${search.trim()}%`;
+      params.push(term, term, term);
+    }
+
+    const sortMap = {
+      popular: 'a.sales_count DESC, a.review_count DESC',
+      newest: 'a.created_at DESC',
+      price_asc: 'a.price ASC',
+      price_desc: 'a.price DESC',
+      rating: 'a.rating DESC',
+    };
+    const orderBy = sortMap[sort] || sortMap.popular;
+    const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+
+    const [rows] = await pool.query(
+      `SELECT a.id, a.artist_id, a.category_id, a.category, a.title, a.description, a.badge,
+              a.price, a.preview_url, a.license_type, a.rating, a.review_count,
+              (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')) AS sales_count,
+              a.status, a.created_at,
+              u.username AS artist_username, u.display_name AS artist_name,
+              u.avatar_url AS artist_avatar, u.is_verified AS artist_verified
+       FROM artworks a
+       INNER JOIN users u ON u.id = a.artist_id
+       ${whereClause}
+       ORDER BY ${orderBy}
+       LIMIT ? OFFSET ?`,
+      [...params, safeLimit, offset]
+    );
+
+    const [[{ total }]] = await pool.query(
+      `SELECT COUNT(*) AS total
+       FROM artworks a
+       INNER JOIN users u ON u.id = a.artist_id
+       ${whereClause}`,
+      params
+    );
+
+    res.json({
+      success: true,
+      data: rows,
+      pagination: {
+        page: safePage,
+        limit: safeLimit,
+        total,
+        totalPages: Math.ceil(total / safeLimit),
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const getArtworkById = async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute(
+      `SELECT a.id, a.artist_id, a.category_id, a.category, a.title, a.description, a.badge,
+              a.price, a.preview_url, a.license_type, a.rating, a.review_count,
+              (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')) AS sales_count,
+              a.status, a.created_at,
+              u.username AS artist_username, u.display_name AS artist_name,
+              u.avatar_url AS artist_avatar, u.is_verified AS artist_verified,
+              u.commission_open, u.commission_starting_price
+       FROM artworks a
+       INNER JOIN users u ON u.id = a.artist_id
+       WHERE a.id = ?
+       LIMIT 1`,
+      [req.params.id]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบผลงาน' });
+    }
+
+    res.json({ success: true, data: rows[0] });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const createArtwork = async (req, res, next) => {
+  try {
+    const {
+      title,
+      description = '',
+      category = 'anime',
+      badge = 'new',
+      price,
+      license_type = 'personal',
+      status = 'published',
+    } = req.body;
+
+    const previewFile = req.files?.preview?.[0];
+    const highResFile = req.files?.artwork_file?.[0];
+
+    const preview_url = previewFile
+      ? `/uploads/artworks/${previewFile.filename}`
+      : req.body.preview_url || '/uploads/artworks/art-1.png';
+    const file_url = highResFile
+      ? `files/${highResFile.filename}`
+      : req.body.file_url || 'files/art-1.png';
+
+    if (!title || price === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรุณาระบุชื่อผลงานและราคา',
+      });
+    }
+
+    const [catRows] = await pool.execute('SELECT id FROM categories WHERE slug = ? LIMIT 1', [
+      category,
+    ]);
+    const category_id = catRows[0]?.id || null;
+
+    const [result] = await pool.execute(
+      `INSERT INTO artworks
+        (artist_id, category_id, category, title, description, badge, price, preview_url, file_url, license_type, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        req.user.id,
+        category_id,
+        category,
+        title.trim(),
+        description,
+        badge,
+        Number(price),
+        preview_url,
+        file_url,
+        license_type,
+        status,
+      ]
+    );
+
+    const [created] = await pool.execute('SELECT * FROM artworks WHERE id = ? LIMIT 1', [
+      result.insertId,
+    ]);
+
+    res.status(201).json({
+      success: true,
+      message: 'เพิ่มผลงานเรียบร้อยแล้ว',
+      data: created[0],
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const updateArtwork = async (req, res, next) => {
+  try {
+    const [existing] = await pool.execute('SELECT * FROM artworks WHERE id = ? LIMIT 1', [
+      req.params.id,
+    ]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบผลงาน' });
+    }
+
+    const artwork = existing[0];
+    if (req.user.role !== ROLES.ADMIN && artwork.artist_id !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์แก้ไขผลงานนี้' });
+    }
+
+    const updates = [];
+    const values = [];
+    const allowedFields = ['title', 'description', 'category', 'badge', 'price', 'license_type', 'status'];
+
+    for (const field of allowedFields) {
+      if (req.body[field] !== undefined) {
+        updates.push(`${field} = ?`);
+        values.push(field === 'price' ? Number(req.body[field]) : req.body[field]);
+      }
+    }
+
+    if (req.body.category) {
+      const [catRows] = await pool.execute('SELECT id FROM categories WHERE slug = ? LIMIT 1', [
+        req.body.category,
+      ]);
+      updates.push('category_id = ?');
+      values.push(catRows[0]?.id || null);
+    }
+
+    if (req.files?.preview?.[0]) {
+      updates.push('preview_url = ?');
+      values.push(`/uploads/artworks/${req.files.preview[0].filename}`);
+    }
+    if (req.files?.artwork_file?.[0]) {
+      updates.push('file_url = ?');
+      values.push(`files/${req.files.artwork_file[0].filename}`);
+    }
+
+    if (updates.length === 0) {
+      return res.status(400).json({ success: false, message: 'ไม่มีข้อมูลที่จะอัปเดต' });
+    }
+
+    values.push(req.params.id);
+    await pool.execute(`UPDATE artworks SET ${updates.join(', ')} WHERE id = ?`, values);
+
+    const [updated] = await pool.execute('SELECT * FROM artworks WHERE id = ? LIMIT 1', [
+      req.params.id,
+    ]);
+    res.json({ success: true, message: 'อัปเดตผลงานเรียบร้อยแล้ว', data: updated[0] });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const deleteArtwork = async (req, res, next) => {
+  try {
+    const [existing] = await pool.execute('SELECT artist_id FROM artworks WHERE id = ? LIMIT 1', [
+      req.params.id,
+    ]);
+    if (existing.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบผลงาน' });
+    }
+    if (req.user.role !== ROLES.ADMIN && existing[0].artist_id !== req.user.id) {
+      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ลบผลงานนี้' });
+    }
+
+    await pool.execute('DELETE FROM artworks WHERE id = ?', [req.params.id]);
+    res.json({ success: true, message: 'ลบผลงานเรียบร้อยแล้ว' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const downloadArtwork = async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute('SELECT * FROM artworks WHERE id = ? LIMIT 1', [
+      req.params.id,
+    ]);
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบผลงาน' });
+    }
+
+    const artwork = rows[0];
+    const isOwnerOrAdmin =
+      req.user.role === ROLES.ADMIN || artwork.artist_id === req.user.id;
+
+    if (!isOwnerOrAdmin) {
+      const [paidOrders] = await pool.execute(
+        `SELECT o.id
+         FROM orders o
+         INNER JOIN order_items oi ON oi.order_id = o.id
+         WHERE o.customer_id = ? AND oi.artwork_id = ? AND o.status IN ('paid', 'completed')
+         LIMIT 1`,
+        [req.user.id, artwork.id]
+      );
+      if (paidOrders.length === 0) {
+        return res.status(403).json({
+          success: false,
+          message: 'กรุณารอผู้ดูแลระบบอนุมัติการชำระเงินก่อนดาวน์โหลดผลงาน',
+        });
+      }
+    }
+
+    const relativePath = artwork.file_url.replace(/^\/?uploads\//, '');
+    const fullPath = path.resolve(UPLOAD_ROOT, relativePath);
+    if (!fullPath.startsWith(UPLOAD_ROOT) || !fs.existsSync(fullPath)) {
+      return res.status(404).json({ success: false, message: 'ไม่พบไฟล์ผลงานต้นฉบับ' });
+    }
+
+    const ext = path.extname(fullPath) || '.png';
+    return res.download(fullPath, `${artwork.title.replace(/[^\w\u0E00-\u0E7F-]+/g, '_')}${ext}`);
+  } catch (err) {
+    next(err);
+  }
+};

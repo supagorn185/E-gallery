@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+package-lock.json.bak
+
+# Build outputs & caches
+dist/
+frontend/dist/
+.vite/
+frontend/.vite/
+
+# Environment variables & secrets (keep .env.example)
+.env
+.env.local
+.env.*.local
+backend/.env
+
+# IDE & OS files
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# Runtime user uploads (keep seeded demo artworks art-1..6)
+backend/uploads/slips/*
+backend/uploads/refs/*
+backend/uploads/drafts/*
+backend/uploads/finals/*
+backend/uploads/avatars/*
+backend/uploads/banners/*
+backend/uploads/artworks/*
+!backend/uploads/artworks/art-*.png
+backend/uploads/files/*
+!backend/uploads/files/art-*.png

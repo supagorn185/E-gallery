@@ -1,0 +1,231 @@
+<script setup>
+import { ref, computed, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import api from '@/api/client';
+import { useCartStore } from '@/stores/cart';
+import { useAuthStore } from '@/stores/auth';
+import { useLocaleStore } from '@/stores/locale';
+
+const router = useRouter();
+const cart = useCartStore();
+const auth = useAuthStore();
+const locale = useLocaleStore();
+
+const orders = ref([]);
+const feeRate = ref(0.05);
+const message = ref('');
+const errorMsg = ref('');
+
+const feeAmount = computed(() => Number((cart.total * feeRate.value).toFixed(2)));
+const artistNetAmount = computed(() => Number((cart.total - feeAmount.value).toFixed(2)));
+const grandTotal = computed(() => cart.total);
+
+const loadData = async () => {
+  try {
+    const settingsRes = await api.get('/settings/public');
+    feeRate.value = Number(settingsRes.data?.data?.fee_rate ?? 0.05);
+  } catch {
+    feeRate.value = 0.05;
+  }
+
+  if (!auth.isAuthenticated) return;
+  try {
+    const { data } = await api.get('/orders');
+    orders.value = data.data || [];
+  } catch {
+    orders.value = [];
+  }
+};
+
+const checkout = async () => {
+  message.value = '';
+  errorMsg.value = '';
+  try {
+    const artwork_ids = cart.items.map((i) => i.id);
+    const { data } = await api.post('/orders', {
+      artwork_ids,
+      payment_method: 'promptpay',
+    });
+    cart.clearCart();
+    router.push({ name: 'payment', query: { type: 'order', id: data.data.id } });
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || locale.t('cart.createOrderErr');
+  }
+};
+
+const downloadArtwork = async (artworkId, title) => {
+  try {
+    const response = await api.get(`/artworks/${artworkId}/download`, { responseType: 'blob' });
+    const url = window.URL.createObjectURL(new Blob([response.data]));
+    const link = document.createElement('a');
+    link.href = url;
+    link.setAttribute('download', `${title || 'artwork'}.png`);
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || locale.t('cart.downloadErr');
+  }
+};
+
+const statusLabel = (status) => {
+  const translated = locale.t(`cart.orderStatus.${status}`);
+  return translated === `cart.orderStatus.${status}` ? status : translated;
+};
+
+onMounted(loadData);
+</script>
+
+<template>
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <!-- Cart -->
+    <section class="lg:col-span-5 surface-panel p-6 h-fit">
+      <div class="flex items-center justify-between pb-4 border-b border-stone-100 mb-4">
+        <h1 class="text-xl font-extrabold text-zinc-900">{{ locale.t('cart.title') }}</h1>
+        <span class="text-xs font-bold px-2.5 py-1 rounded-md bg-stone-100 text-zinc-700">{{ locale.t('cart.itemsCount', { count: cart.count }) }}</span>
+      </div>
+
+      <div v-if="message" class="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+        {{ message }}
+      </div>
+      <div v-if="errorMsg" class="mb-4 p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
+        {{ errorMsg }}
+      </div>
+
+      <div v-if="cart.items.length === 0" class="py-10 text-center space-y-3">
+        <p class="text-sm text-zinc-500">{{ locale.t('cart.empty') }}</p>
+        <router-link to="/marketplace" class="btn-secondary text-xs">{{ locale.t('cart.browseShop') }}</router-link>
+      </div>
+
+      <div v-else class="space-y-3">
+        <div
+          v-for="item in cart.items"
+          :key="item.id"
+          class="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70"
+        >
+          <div class="min-w-0">
+            <p class="text-sm font-bold text-zinc-900 truncate">{{ item.title }}</p>
+            <p class="text-xs text-zinc-500">{{ item.artist_name }}</p>
+          </div>
+          <div class="flex items-center gap-3 shrink-0">
+            <span class="text-sm font-extrabold text-zinc-900">฿{{ item.price.toLocaleString() }}</span>
+            <button @click="cart.removeItem(item.id)" class="text-xs text-rose-600 font-semibold hover:underline">
+              {{ locale.t('common.delete') }}
+            </button>
+          </div>
+        </div>
+
+        <div class="pt-4 border-t border-stone-200 space-y-1.5 text-sm">
+          <div class="flex justify-between text-zinc-600 text-xs">
+            <span>{{ locale.t('cart.artistShare') }}</span>
+            <span>฿{{ artistNetAmount.toLocaleString() }}</span>
+          </div>
+          <div class="flex justify-between text-zinc-600 text-xs">
+            <span>{{ locale.t('cart.adminFee', { percent: Math.round(feeRate * 100) }) }}</span>
+            <span>฿{{ feeAmount.toLocaleString() }}</span>
+          </div>
+          <div class="flex justify-between pt-2 border-t border-stone-200 text-base font-extrabold text-zinc-900">
+            <span>{{ locale.t('cart.grandTotal') }}</span>
+            <span class="text-violet-700">฿{{ grandTotal.toLocaleString() }}</span>
+          </div>
+        </div>
+
+        <button
+          v-if="auth.isAuthenticated"
+          @click="checkout"
+          class="btn-primary w-full py-3"
+        >
+          {{ locale.t('cart.checkoutBtn') }}
+        </button>
+        <router-link
+          v-else
+          to="/login"
+          class="btn-primary w-full py-3 text-center"
+        >
+          {{ locale.t('cart.loginToCheckoutBtn') }}
+        </router-link>
+      </div>
+    </section>
+
+    <!-- Orders & Slip Upload & Downloads -->
+    <section class="lg:col-span-7 surface-panel p-6">
+      <h2 class="text-xl font-extrabold text-zinc-900 pb-4 border-b border-stone-100 mb-4">
+        {{ locale.t('cart.ordersTitle') }}
+      </h2>
+
+      <div v-if="!auth.isAuthenticated" class="py-10 text-center text-sm text-zinc-500">
+        {{ locale.t('cart.needLoginOrders') }}
+      </div>
+      <div v-else-if="orders.length === 0" class="py-10 text-center text-sm text-zinc-500">
+        {{ locale.t('cart.emptyOrders') }}
+      </div>
+      <div v-else class="space-y-4">
+        <div
+          v-for="ord in orders"
+          :key="ord.id"
+          class="p-4 rounded-xl bg-[#FAF9F7] border border-stone-200/80 space-y-3"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="text-sm font-extrabold text-zinc-900">{{ ord.order_number }}</p>
+              <p class="text-xs text-zinc-500">
+                {{ locale.t('cart.orderAmountPrefix') }} <strong class="text-zinc-900">฿{{ Number(ord.total_amount).toLocaleString() }}</strong>
+                {{ locale.t('cart.orderSplitDetail', { net: Number(Number(ord.total_amount) - Number(ord.fee_amount)).toLocaleString(), fee: Number(ord.fee_amount).toLocaleString() }) }}
+              </p>
+            </div>
+            <span
+              class="text-[11px] font-bold px-2.5 py-1 rounded-md"
+              :class="
+                ord.status === 'completed' || ord.status === 'paid'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : ord.status === 'cancelled'
+                  ? 'bg-rose-50 text-rose-700 border border-rose-200'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200'
+              "
+            >
+              {{ statusLabel(ord.status) }}
+            </span>
+          </div>
+
+          <div class="space-y-2">
+            <div
+              v-for="item in ord.items"
+              :key="item.id"
+              class="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-lg border border-stone-200/80"
+            >
+              <div class="min-w-0">
+                <p class="text-xs font-bold text-zinc-900 truncate">{{ item.title }}</p>
+                <p class="text-[11px] text-zinc-500">{{ item.artist_name }} · ฿{{ Number(item.price).toLocaleString() }}</p>
+              </div>
+              <button
+                v-if="ord.status === 'completed' || ord.status === 'paid'"
+                @click="downloadArtwork(item.artwork_id, item.title)"
+                class="btn-primary py-1.5 px-3 text-xs shrink-0"
+              >
+                {{ locale.t('cart.downloadHighRes') }}
+              </button>
+              <span v-else class="text-[11px] text-zinc-400 shrink-0">{{ locale.t('cart.waitingSlipApproval') }}</span>
+            </div>
+          </div>
+
+          <div v-if="ord.transaction?.slip_url" class="text-xs text-zinc-600 flex items-center gap-2">
+            <span>{{ locale.t('cart.attachedProof') }}</span>
+            <a :href="ord.transaction.slip_url" target="_blank" class="text-violet-700 font-bold hover:underline">
+              {{ locale.t('cart.viewSlipImage') }}
+            </a>
+          </div>
+
+          <div v-if="ord.status === 'pending' || ord.status === 'payment_uploaded'" class="flex flex-wrap items-center gap-2 pt-1">
+            <router-link
+              :to="{ name: 'payment', query: { type: 'order', id: ord.id } }"
+              class="btn-primary py-1.5 px-4 text-xs"
+            >
+              {{ ord.transaction?.slip_url ? locale.t('cart.goPaymentOrReupload') : locale.t('cart.goPayment') }}
+            </router-link>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</template>

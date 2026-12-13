@@ -1,0 +1,333 @@
+import pool from '../config/db.js';
+import { ROLES } from '../middleware/authMiddleware.js';
+
+const OMISE_API_BASE = 'https://api.omise.co';
+
+const getOmiseAuthHeader = () => {
+  const secretKey = process.env.OMISE_SECRET_KEY?.trim();
+  if (!secretKey) {
+    const err = new Error('ยังไม่ได้ตั้งค่า OMISE_SECRET_KEY ในไฟล์ .env');
+    err.statusCode = 400;
+    throw err;
+  }
+  return `Basic ${Buffer.from(`${secretKey}:`).toString('base64')}`;
+};
+
+const omisePost = async (endpoint, paramsObj) => {
+  const res = await fetch(`${OMISE_API_BASE}${endpoint}`, {
+    method: 'POST',
+    headers: {
+      Authorization: getOmiseAuthHeader(),
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams(paramsObj).toString(),
+  });
+  const data = await res.json();
+  if (!res.ok || data.object === 'error') {
+    const err = new Error(data.message || 'เชื่อมต่อ Payment Gateway ไม่สำเร็จ');
+    err.statusCode = 502;
+    throw err;
+  }
+  return data;
+};
+
+const omiseGet = async (endpoint) => {
+  const res = await fetch(`${OMISE_API_BASE}${endpoint}`, {
+    method: 'GET',
+    headers: {
+      Authorization: getOmiseAuthHeader(),
+    },
+  });
+  const data = await res.json();
+  if (!res.ok || data.object === 'error') {
+    const err = new Error(data.message || 'ตรวจสอบสถานะจาก Payment Gateway ไม่สำเร็จ');
+    err.statusCode = 502;
+    throw err;
+  }
+  return data;
+};
+
+/**
+ * Shared helper: marks a transaction as verified/paid and splits revenue
+ * Admin 5% / Artist 95% inside a MySQL transaction (idempotent).
+ */
+export const markTransactionAsPaid = async (chargeId) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [txRows] = await conn.execute(
+      'SELECT * FROM transactions WHERE gateway_charge_id = ? LIMIT 1 FOR UPDATE',
+      [chargeId]
+    );
+    if (txRows.length === 0) {
+      await conn.rollback();
+      return null;
+    }
+
+    const tx = txRows[0];
+    if (tx.status === 'verified') {
+      await conn.commit();
+      return tx;
+    }
+
+    await conn.execute(
+      "UPDATE transactions SET status = 'verified', paid_at = NOW(), verified_at = NOW(), note = 'ชำระเงินผ่าน PromptPay QR สำเร็จ' WHERE id = ?",
+      [tx.id]
+    );
+
+    if (tx.order_id) {
+      await conn.execute("UPDATE orders SET status = 'completed' WHERE id = ?", [tx.order_id]);
+
+      const [orderItems] = await conn.execute(
+        'SELECT artwork_id, artist_id, artist_net FROM order_items WHERE order_id = ?',
+        [tx.order_id]
+      );
+      for (const item of orderItems) {
+        await conn.execute('UPDATE artworks SET sales_count = sales_count + 1 WHERE id = ?', [
+          item.artwork_id,
+        ]);
+        await conn.execute(
+          'UPDATE users SET wallet_balance = wallet_balance + ?, total_sales = total_sales + 1 WHERE id = ?',
+          [Number(item.artist_net || 0), item.artist_id]
+        );
+      }
+    }
+
+    await conn.commit();
+    return { ...tx, status: 'verified' };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+};
+
+/**
+ * POST /api/payments/qr
+ * Creates a PromptPay QR Charge on Omise using the Admin's main gateway account.
+ */
+export const createPromptPayQR = async (req, res, next) => {
+  try {
+    const { type = 'order', id } = req.body;
+    const targetId = Number(id);
+    if (!targetId || !['order', 'commission'].includes(type)) {
+      return res.status(400).json({ success: false, message: 'ข้อมูลคำสั่งซื้อไม่ถูกต้อง' });
+    }
+
+    const txColumn = type === 'commission' ? 'commission_id' : 'order_id';
+    const [txRows] = await pool.execute(
+      `SELECT t.*
+       FROM transactions t
+       WHERE t.${txColumn} = ? AND t.type = ?
+       LIMIT 1`,
+      [targetId, type === 'commission' ? 'commission_payment' : 'order_payment']
+    );
+
+    if (txRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบรายการชำระเงิน' });
+    }
+
+    const tx = txRows[0];
+    if (tx.user_id !== req.user.id && req.user.role !== ROLES.ADMIN) {
+      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์เข้าถึงรายการชำระเงินนี้' });
+    }
+
+    if (tx.status === 'verified') {
+      return res.json({
+        success: true,
+        data: {
+          charge_id: tx.gateway_charge_id,
+          qr_image_url: tx.gateway_charge_id ? `/api/payments/qr-image/${tx.gateway_charge_id}` : null,
+          amount: Number(tx.amount),
+          platform_fee: Number(tx.platform_fee),
+          net_amount: Number(tx.net_amount),
+          status: 'verified',
+          paid: true,
+        },
+      });
+    }
+
+    // Reuse existing pending charge if already generated
+    if (tx.gateway_charge_id && tx.qr_image_url) {
+      return res.json({
+        success: true,
+        data: {
+          charge_id: tx.gateway_charge_id,
+          qr_image_url: `/api/payments/qr-image/${tx.gateway_charge_id}`,
+          amount: Number(tx.amount),
+          platform_fee: Number(tx.platform_fee),
+          net_amount: Number(tx.net_amount),
+          status: tx.status,
+          paid: false,
+        },
+      });
+    }
+
+    const amountSatang = Math.round(Number(tx.amount) * 100);
+    if (amountSatang < 2000) {
+      return res.status(400).json({
+        success: false,
+        message: 'ยอดชำระผ่าน PromptPay QR ขั้นต่ำ 20 บาท',
+      });
+    }
+
+    const source = await omisePost('/sources', {
+      type: 'promptpay',
+      amount: String(amountSatang),
+      currency: 'thb',
+    });
+
+    const charge = await omisePost('/charges', {
+      amount: String(amountSatang),
+      currency: 'thb',
+      source: source.id,
+      'metadata[transaction_id]': String(tx.id),
+      'metadata[type]': type,
+      'metadata[target_id]': String(targetId),
+    });
+
+    const downloadUri = charge.source?.scannable_code?.image?.download_uri || null;
+    if (!downloadUri) {
+      return res.status(502).json({
+        success: false,
+        message: 'ไม่ได้รับรูป QR Code จาก Payment Gateway',
+      });
+    }
+
+    await pool.execute(
+      "UPDATE transactions SET gateway_charge_id = ?, qr_image_url = ?, payment_method = 'promptpay_qr' WHERE id = ?",
+      [charge.id, downloadUri, tx.id]
+    );
+
+    res.json({
+      success: true,
+      data: {
+        charge_id: charge.id,
+        qr_image_url: `/api/payments/qr-image/${charge.id}`,
+        amount: Number(tx.amount),
+        platform_fee: Number(tx.platform_fee),
+        net_amount: Number(tx.net_amount),
+        status: 'pending',
+        paid: false,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/payments/qr-image/:chargeId
+ * Proxies the Omise scannable QR image safely to the frontend <img>.
+ */
+export const getQRImage = async (req, res, next) => {
+  try {
+    const [rows] = await pool.execute(
+      'SELECT qr_image_url FROM transactions WHERE gateway_charge_id = ? LIMIT 1',
+      [req.params.chargeId]
+    );
+    if (rows.length === 0 || !rows[0].qr_image_url) {
+      return res.status(404).json({ success: false, message: 'ไม่พบรูป QR Code' });
+    }
+
+    const imgRes = await fetch(rows[0].qr_image_url, {
+      headers: { Authorization: getOmiseAuthHeader() },
+    });
+    if (!imgRes.ok) {
+      return res.status(502).json({ success: false, message: 'โหลดรูป QR Code ไม่สำเร็จ' });
+    }
+
+    const contentType = imgRes.headers.get('content-type') || 'image/svg+xml';
+    const buffer = Buffer.from(await imgRes.arrayBuffer());
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * GET /api/payments/status/:chargeId
+ * Checks the live charge status directly from Payment Gateway API.
+ */
+export const checkPaymentStatus = async (req, res, next) => {
+  try {
+    const { chargeId } = req.params;
+    const [rows] = await pool.execute(
+      'SELECT id, user_id, status FROM transactions WHERE gateway_charge_id = ? LIMIT 1',
+      [chargeId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบรายการชำระเงิน' });
+    }
+    if (rows[0].user_id !== req.user.id && req.user.role !== ROLES.ADMIN) {
+      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์เข้าถึงรายการนี้' });
+    }
+
+    if (rows[0].status === 'verified') {
+      return res.json({
+        success: true,
+        data: { charge_id: chargeId, charge_status: 'successful', paid: true },
+      });
+    }
+
+    const charge = await omiseGet(`/charges/${encodeURIComponent(chargeId)}`);
+    if (charge.status === 'successful') {
+      await markTransactionAsPaid(chargeId);
+    } else if (charge.status === 'failed' || charge.status === 'expired') {
+      await pool.execute(
+        "UPDATE transactions SET status = 'rejected', note = ? WHERE gateway_charge_id = ?",
+        [`สถานะจาก Gateway: ${charge.status}`, chargeId]
+      );
+    }
+
+    res.json({
+      success: true,
+      data: {
+        charge_id: chargeId,
+        charge_status: charge.status,
+        paid: charge.status === 'successful',
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/payments/webhook
+ * Receives charge.complete events from Payment Gateway and verifies with Gateway API.
+ */
+export const handleWebhook = async (req, res, next) => {
+  try {
+    const webhookSecret = process.env.OMISE_WEBHOOK_SECRET?.trim();
+    if (webhookSecret && req.headers['x-webhook-secret'] !== webhookSecret) {
+      return res.status(401).json({ success: false, message: 'Invalid webhook secret' });
+    }
+
+    const eventKey = req.body?.key;
+    const chargeId = req.body?.data?.id;
+    if (!chargeId) {
+      return res.status(400).json({ success: false, message: 'Missing charge id' });
+    }
+
+    if (eventKey === 'charge.complete' || req.body?.data?.object === 'charge') {
+      const verifiedCharge = await omiseGet(`/charges/${encodeURIComponent(chargeId)}`);
+      if (verifiedCharge.status === 'successful') {
+        await markTransactionAsPaid(chargeId);
+      } else if (verifiedCharge.status === 'failed' || verifiedCharge.status === 'expired') {
+        await pool.execute(
+          "UPDATE transactions SET status = 'rejected', note = ? WHERE gateway_charge_id = ?",
+          [`Webhook status: ${verifiedCharge.status}`, chargeId]
+        );
+      }
+    }
+
+    res.json({ received: true });
+  } catch (err) {
+    next(err);
+  }
+};

@@ -155,14 +155,6 @@ const saveCommissionSettings = async () => {
   await loadAll();
 };
 
-const quickToggleCommission = async () => {
-  message.value = '';
-  const nextOpen = !settingsForm.commission_open;
-  await api.put('/artists/me/commission-settings', { commission_open: nextOpen });
-  message.value = locale.t('studio.msgSavedSettings');
-  await loadAll();
-};
-
 const addRate = async () => {
   message.value = '';
   await api.post('/artists/me/rates', rateForm);
@@ -235,20 +227,7 @@ onMounted(loadAll);
         <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900">{{ locale.t('studio.title') }}</h1>
         <p class="text-xs text-zinc-500 mt-1">{{ locale.t('studio.subtitle') }}</p>
       </div>
-      <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto justify-between lg:justify-end">
-        <button
-          type="button"
-          @click="quickToggleCommission"
-          class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap"
-          :class="
-            settingsForm.commission_open
-              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm hover:bg-emerald-700'
-              : 'bg-white text-zinc-700 border-stone-300 hover:border-emerald-400'
-          "
-        >
-          {{ settingsForm.commission_open ? locale.t('studio.quickToggleOn') : locale.t('studio.quickToggleOff') }}
-        </button>
-        <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-lg w-full lg:w-auto">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-lg w-full lg:w-auto">
         <button
           v-for="tab in [
             { id: 'dashboard', label: locale.t('studio.tabs.dashboard') },
@@ -263,7 +242,6 @@ onMounted(loadAll);
         >
           {{ tab.label }}
         </button>
-        </div>
       </div>
     </div>
 

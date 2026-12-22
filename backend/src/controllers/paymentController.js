@@ -1,6 +1,7 @@
 import QRCode from 'qrcode';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
+import { verifyUploadedSlip } from '../utils/slipVerifier.js';
 
 const OMISE_API_BASE = 'https://api.omise.co';
 const DEFAULT_PROMPTPAY_NUMBER = process.env.PROMPTPAY_NUMBER || '0823247377';
@@ -105,6 +106,37 @@ const omiseGet = async (endpoint) => {
  * Shared helper: marks a transaction as verified/paid and splits revenue
  * Admin 5% / Artist 95% inside a MySQL transaction (idempotent).
  */
+export const finalizeVerifiedTransaction = async (conn, tx, noteText) => {
+  if (tx.status === 'verified') {
+    return tx;
+  }
+
+  await conn.execute(
+    "UPDATE transactions SET status = 'verified', paid_at = NOW(), verified_at = NOW(), note = COALESCE(?, note) WHERE id = ?",
+    [noteText || null, tx.id]
+  );
+
+  if (tx.order_id) {
+    await conn.execute("UPDATE orders SET status = 'completed' WHERE id = ?", [tx.order_id]);
+
+    const [orderItems] = await conn.execute(
+      'SELECT artwork_id, artist_id, artist_net FROM order_items WHERE order_id = ?',
+      [tx.order_id]
+    );
+    for (const item of orderItems) {
+      await conn.execute('UPDATE artworks SET sales_count = sales_count + 1 WHERE id = ?', [
+        item.artwork_id,
+      ]);
+      await conn.execute(
+        'UPDATE users SET wallet_balance = wallet_balance + ?, total_sales = total_sales + 1 WHERE id = ?',
+        [Number(item.artist_net || 0), item.artist_id]
+      );
+    }
+  }
+
+  return { ...tx, status: 'verified' };
+};
+
 export const markTransactionAsPaid = async (chargeId) => {
   const conn = await pool.getConnection();
   try {
@@ -119,43 +151,143 @@ export const markTransactionAsPaid = async (chargeId) => {
       return null;
     }
 
-    const tx = txRows[0];
-    if (tx.status === 'verified') {
-      await conn.commit();
-      return tx;
-    }
-
-    await conn.execute(
-      "UPDATE transactions SET status = 'verified', paid_at = NOW(), verified_at = NOW(), note = 'ชำระเงินผ่าน PromptPay QR สำเร็จ' WHERE id = ?",
-      [tx.id]
+    const updated = await finalizeVerifiedTransaction(
+      conn,
+      txRows[0],
+      'ชำระเงินผ่าน PromptPay QR สำเร็จ'
     );
 
-    if (tx.order_id) {
-      await conn.execute("UPDATE orders SET status = 'completed' WHERE id = ?", [tx.order_id]);
-
-      const [orderItems] = await conn.execute(
-        'SELECT artwork_id, artist_id, artist_net FROM order_items WHERE order_id = ?',
-        [tx.order_id]
-      );
-      for (const item of orderItems) {
-        await conn.execute('UPDATE artworks SET sales_count = sales_count + 1 WHERE id = ?', [
-          item.artwork_id,
-        ]);
-        await conn.execute(
-          'UPDATE users SET wallet_balance = wallet_balance + ?, total_sales = total_sales + 1 WHERE id = ?',
-          [Number(item.artist_net || 0), item.artist_id]
-        );
-      }
-    }
-
     await conn.commit();
-    return { ...tx, status: 'verified' };
+    return updated;
   } catch (err) {
     await conn.rollback();
     throw err;
   } finally {
     conn.release();
   }
+};
+
+/**
+ * Shared handler for automatic slip verification on both orders and commissions.
+ */
+export const processSlipSubmission = async ({
+  targetType,
+  targetId,
+  file,
+  paymentMethod,
+  userNote,
+  manualEscalation,
+}) => {
+  const slipUrl = `/uploads/slips/${file.filename}`;
+  const txType = targetType === 'commission' ? 'commission_payment' : 'order_payment';
+  const txColumn = targetType === 'commission' ? 'commission_id' : 'order_id';
+
+  const [txRows] = await pool.execute(
+    `SELECT * FROM transactions WHERE ${txColumn} = ? AND type = ? LIMIT 1`,
+    [targetId, txType]
+  );
+  if (txRows.length === 0) {
+    const err = new Error('ไม่พบรายการธุรกรรม');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const tx = txRows[0];
+  if (tx.status === 'verified') {
+    return {
+      verified: true,
+      manual_review: false,
+      slip_url: tx.slip_url || slipUrl,
+      message: 'รายการนี้ชำระเงินสำเร็จเรียบร้อยแล้ว',
+    };
+  }
+
+  // If user explicitly requests Admin manual verification after auto-check failed
+  if (manualEscalation) {
+    const escalateNote = [
+      'ส่งให้ Admin ตรวจสอบเพิ่มเติม',
+      userNote ? `หมายเหตุลูกค้า: ${userNote}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
+    await pool.execute(
+      `UPDATE transactions SET slip_url = ?, payment_method = ?, note = ?, status = 'pending' WHERE id = ?`,
+      [slipUrl, paymentMethod, escalateNote, tx.id]
+    );
+    if (targetType === 'order') {
+      await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [targetId]);
+    }
+    return {
+      verified: false,
+      manual_review: true,
+      slip_url: slipUrl,
+      message: 'ส่งสลิปให้ Admin ตรวจสอบแล้ว กรุณาติดต่อ Admin เพื่อยืนยันการชำระเงิน',
+    };
+  }
+
+  // Run automatic Thai Bank Slip QR verification
+  const verification = await verifyUploadedSlip(file.path, tx.amount);
+  if (!verification.valid) {
+    return {
+      verified: false,
+      manual_review: false,
+      can_contact_admin: true,
+      slip_url: slipUrl,
+      message: `ชำระเงินไม่สำเร็จ: ${verification.reason}`,
+    };
+  }
+
+  // Prevent reusing the exact same bank slip across orders
+  const [dupRows] = await pool.execute(
+    "SELECT id FROM transactions WHERE gateway_charge_id = ? AND status = 'verified' AND id <> ? LIMIT 1",
+    [verification.uniqueKey, tx.id]
+  );
+  if (dupRows.length > 0) {
+    return {
+      verified: false,
+      manual_review: false,
+      can_contact_admin: true,
+      slip_url: slipUrl,
+      message: 'ชำระเงินไม่สำเร็จ: สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถใช้ซ้ำได้ กรุณาติดต่อ Admin หากมีข้อสงสัย',
+    };
+  }
+
+  // Slip is valid -> automatically verify & complete inside a transaction
+  const autoNote = [
+    `ตรวจสลิปอัตโนมัติสำเร็จ (${verification.bankName} · Ref: ${verification.txRef})`,
+    userNote ? `หมายเหตุ: ${userNote}` : '',
+  ]
+    .filter(Boolean)
+    .join(' | ');
+
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    const [lockedRows] = await conn.execute('SELECT * FROM transactions WHERE id = ? LIMIT 1 FOR UPDATE', [
+      tx.id,
+    ]);
+    await conn.execute(
+      'UPDATE transactions SET slip_url = ?, payment_method = ?, gateway_charge_id = ? WHERE id = ?',
+      [slipUrl, paymentMethod, verification.uniqueKey, tx.id]
+    );
+    await finalizeVerifiedTransaction(conn, lockedRows[0], autoNote);
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+
+  return {
+    verified: true,
+    manual_review: false,
+    slip_url: slipUrl,
+    bank_name: verification.bankName,
+    tx_ref: verification.txRef,
+    message: `ชำระเงินสำเร็จ! ตรวจสอบสลิป ${verification.bankName} เรียบร้อยแล้ว`,
+  };
 };
 
 /**
@@ -170,6 +302,8 @@ export const getPaymentConfig = (_req, res) => {
       bank_name: DEFAULT_BANK_NAME,
       bank_account_number: DEFAULT_BANK_ACCOUNT,
       bank_account_name: DEFAULT_BANK_ACCOUNT_NAME,
+      admin_email: process.env.ADMIN_CONTACT_EMAIL || 'admin@egallery.test',
+      admin_phone: DEFAULT_PROMPTPAY_NUMBER,
       cod_enabled: true,
       gateway_enabled: hasOmiseKeys(),
     },

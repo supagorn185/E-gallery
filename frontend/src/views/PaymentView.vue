@@ -23,6 +23,8 @@ const paymentConfig = ref({
   bank_name: 'ธนาคารกสิกรไทย',
   bank_account_number: '201366237',
   bank_account_name: 'นาย ศุภกร ศุภลา',
+  admin_email: 'admin@egallery.test',
+  admin_phone: '0823247377',
 });
 
 const method = ref('qr'); // 'qr' | 'bank' | 'cod'
@@ -30,6 +32,8 @@ const slipFile = ref(null);
 const slipPreview = ref('');
 const transferNote = ref('');
 const submitting = ref(false);
+const canContactAdmin = ref(false);
+const lastChannelMethod = ref('promptpay_qr');
 const copiedField = ref('');
 const message = ref('');
 const errorMsg = ref('');
@@ -169,6 +173,8 @@ const checkStatus = async (silent = false) => {
 const onSelectSlip = (e) => {
   const file = e.target.files?.[0] || null;
   slipFile.value = file;
+  canContactAdmin.value = false;
+  errorMsg.value = '';
   if (slipPreview.value) {
     URL.revokeObjectURL(slipPreview.value);
     slipPreview.value = '';
@@ -178,9 +184,12 @@ const onSelectSlip = (e) => {
   }
 };
 
-const submitSlip = async (channelMethod) => {
+const submitSlip = async (channelMethod, manualEscalation = false) => {
   errorMsg.value = '';
   message.value = '';
+  canContactAdmin.value = false;
+  lastChannelMethod.value = channelMethod;
+
   if (!slipFile.value) {
     errorMsg.value = locale.t('payment.selectSlipError');
     return;
@@ -193,21 +202,39 @@ const submitSlip = async (channelMethod) => {
     if (transferNote.value.trim()) {
       fd.append('note', transferNote.value.trim());
     }
+    if (manualEscalation) {
+      fd.append('manual', 'true');
+    }
     const url =
       paymentType.value === 'commission'
         ? `/commissions/${targetId.value}/slip`
         : `/orders/${targetId.value}/slip`;
-    await api.post(url, fd);
-    message.value = locale.t('payment.slipSuccess');
-    slipFile.value = null;
-    transferNote.value = '';
-    if (slipPreview.value) {
-      URL.revokeObjectURL(slipPreview.value);
-      slipPreview.value = '';
+    const { data } = await api.post(url, fd);
+
+    if (data.verified) {
+      isPaid.value = true;
+      stopPolling();
+      message.value = data.message || locale.t('payment.slipSuccess');
+      slipFile.value = null;
+      transferNote.value = '';
+      if (slipPreview.value) {
+        URL.revokeObjectURL(slipPreview.value);
+        slipPreview.value = '';
+      }
+      await loadTarget();
+    } else {
+      message.value = data.message || locale.t('payment.slipManualSent');
+      slipFile.value = null;
+      transferNote.value = '';
+      if (slipPreview.value) {
+        URL.revokeObjectURL(slipPreview.value);
+        slipPreview.value = '';
+      }
+      await loadTarget();
     }
-    await loadTarget();
   } catch (err) {
     errorMsg.value = err.response?.data?.message || locale.t('payment.slipError');
+    canContactAdmin.value = Boolean(err.response?.data?.can_contact_admin || err.response?.status === 400);
   } finally {
     submitting.value = false;
   }
@@ -376,8 +403,26 @@ onUnmounted(stopPolling);
           <div v-if="message" class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
             {{ message }}
           </div>
-          <div v-if="errorMsg" class="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold">
-            {{ errorMsg }}
+          <div v-if="errorMsg" class="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs space-y-2.5">
+            <div>
+              <p class="font-extrabold text-sm text-rose-700">{{ locale.t('payment.slipFailedTitle') }}</p>
+              <p class="font-semibold mt-0.5">{{ errorMsg }}</p>
+            </div>
+            <div v-if="canContactAdmin" class="pt-2 border-t border-rose-200/80 space-y-2">
+              <p class="text-rose-700">{{ locale.t('payment.contactAdminHint') }}</p>
+              <p class="font-mono text-[11px] bg-white/80 px-2.5 py-1.5 rounded border border-rose-200 text-zinc-800">
+                Email: {{ paymentConfig.admin_email }} · โทร/พร้อมเพย์: {{ paymentConfig.admin_phone }}
+              </p>
+              <button
+                v-if="slipFile"
+                type="button"
+                @click="submitSlip(lastChannelMethod, true)"
+                :disabled="submitting"
+                class="btn-secondary text-xs py-2 px-3.5 border-rose-300 text-rose-800 hover:bg-rose-100"
+              >
+                {{ locale.t('payment.contactAdminBtn') }}
+              </button>
+            </div>
           </div>
 
           <!-- 1) PromptPay QR Code View -->

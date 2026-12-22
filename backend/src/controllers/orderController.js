@@ -1,6 +1,7 @@
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { getPlatformFeeRate } from './settingsController.js';
+import { processSlipSubmission } from './paymentController.js';
 
 export const listOrders = async (req, res, next) => {
   try {
@@ -199,23 +200,38 @@ export const uploadOrderSlip = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์อัปโหลดสลิปสำหรับคำสั่งซื้อนี้' });
     }
 
-    const slipUrl = `/uploads/slips/${req.file.filename}`;
     const rawMethod = String(req.body?.payment_method || '').trim();
     const method = ['promptpay_qr', 'bank_transfer', 'promptpay'].includes(rawMethod)
       ? rawMethod
       : 'bank_transfer';
     const note = req.body?.note ? String(req.body.note).trim() : null;
+    const manualEscalation = req.body?.manual === 'true' || req.body?.manual === true;
 
-    await pool.execute(
-      "UPDATE transactions SET slip_url = ?, payment_method = ?, note = COALESCE(?, note), status = 'pending' WHERE order_id = ? AND type = 'order_payment'",
-      [slipUrl, method, note, order.id]
-    );
-    await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [order.id]);
+    const result = await processSlipSubmission({
+      targetType: 'order',
+      targetId: order.id,
+      file: req.file,
+      paymentMethod: method,
+      userNote: note,
+      manualEscalation,
+    });
+
+    if (!result.verified && !result.manual_review) {
+      return res.status(400).json({
+        success: false,
+        verified: false,
+        can_contact_admin: true,
+        message: result.message,
+        data: result,
+      });
+    }
 
     res.json({
       success: true,
-      message: 'แนบหลักฐานการชำระเงินแล้ว รอผู้ดูแลระบบตรวจสอบ',
-      data: { slip_url: slipUrl, status: 'payment_uploaded' },
+      verified: result.verified,
+      manual_review: result.manual_review,
+      message: result.message,
+      data: result,
     });
   } catch (err) {
     next(err);

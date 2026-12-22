@@ -1,5 +1,14 @@
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { Jimp } from 'jimp';
 import jsQR from 'jsqr';
+import { createWorker } from 'tesseract.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const BACKEND_ROOT = path.resolve(__dirname, '../..');
 
 const THAI_BANKS = {
   '002': 'ธนาคารกรุงเทพ (BBL)',
@@ -58,14 +67,12 @@ const extractQrFromImage = async (filePath) => {
 
   const candidates = [];
 
-  // 1) Original / scaled full image
   if (w > 1200) {
     candidates.push(baseImage.clone().resize({ w: 1200 }));
   } else {
     candidates.push(baseImage.clone());
   }
 
-  // 2) Bottom-right quadrant upscaled (standard position on Thai bank slips)
   if (w >= 160 && h >= 160) {
     const brX = Math.floor(w * 0.42);
     const brY = Math.floor(h * 0.42);
@@ -74,17 +81,14 @@ const extractQrFromImage = async (filePath) => {
     candidates.push(brCrop.clone().resize({ w: Math.min(targetW, 1200) }).greyscale().contrast(0.35));
     candidates.push(brCrop.clone().resize({ w: Math.min(targetW, 1200) }));
 
-    // 3) Bottom half (handles center-bottom QR layouts)
     const bhY = Math.floor(h * 0.45);
     const bhCrop = baseImage.clone().crop({ x: 0, y: bhY, w, h: h - bhY });
     candidates.push(bhCrop.clone().resize({ w: Math.min(Math.max(w, 900), 1400) }).greyscale().contrast(0.3));
 
-    // 4) Top-right / upper half fallback
     const topCrop = baseImage.clone().crop({ x: 0, y: 0, w, h: Math.floor(h * 0.55) });
     candidates.push(topCrop.clone().greyscale().contrast(0.3));
   }
 
-  // 5) Full image grayscale high-contrast fallback
   candidates.push(baseImage.clone().greyscale().contrast(0.45));
 
   for (const img of candidates) {
@@ -92,6 +96,115 @@ const extractQrFromImage = async (filePath) => {
     if (decoded) return decoded;
   }
   return null;
+};
+
+// Local bundled Tesseract traineddata folder (no external CDN dependency)
+let preparedTessDir = null;
+const getTessDataDir = () => {
+  if (preparedTessDir && fs.existsSync(path.join(preparedTessDir, 'tha.traineddata.gz'))) {
+    return preparedTessDir;
+  }
+  const dir = path.join(os.tmpdir(), 'egallery-tessdata');
+  fs.mkdirSync(dir, { recursive: true });
+  const engSrc = path.join(BACKEND_ROOT, 'node_modules/@tesseract.js-data/eng/4.0.0/eng.traineddata.gz');
+  const thaSrc = path.join(BACKEND_ROOT, 'node_modules/@tesseract.js-data/tha/4.0.0/tha.traineddata.gz');
+  const engDst = path.join(dir, 'eng.traineddata.gz');
+  const thaDst = path.join(dir, 'tha.traineddata.gz');
+  if (!fs.existsSync(engDst) && fs.existsSync(engSrc)) fs.copyFileSync(engSrc, engDst);
+  if (!fs.existsSync(thaDst) && fs.existsSync(thaSrc)) fs.copyFileSync(thaSrc, thaDst);
+  preparedTessDir = dir;
+  return dir;
+};
+
+// Single-worker mutex queue to keep RAM safely below 512MB on Render Free
+let ocrQueue = Promise.resolve();
+const runSlipOcr = (filePath) => {
+  const job = ocrQueue.then(async () => {
+    const baseImage = await Jimp.read(filePath);
+    const maxW = 1000;
+    const processed =
+      baseImage.bitmap.width > maxW
+        ? baseImage.clone().resize({ w: maxW }).greyscale().contrast(0.25)
+        : baseImage.clone().greyscale().contrast(0.25);
+
+    const pngBuffer = await processed.getBuffer('image/png');
+    const langPath = getTessDataDir();
+    const worker = await createWorker(['eng', 'tha'], 1, {
+      langPath,
+      cacheMethod: 'none',
+    });
+
+    try {
+      const {
+        data: { text },
+      } = await worker.recognize(pngBuffer);
+      return text || '';
+    } finally {
+      await worker.terminate();
+    }
+  });
+
+  ocrQueue = job.catch(() => '');
+  return job;
+};
+
+/**
+ * Extracts decimal currency amounts from OCR text while ignoring timestamps like 14.20 น.
+ */
+export const extractSlipAmounts = (rawText) => {
+  const normalized = String(rawText || '').replace(/(\d),(\d{2})(?!\d)/g, '$1.$2');
+  const amounts = [];
+  const regex = /(?:^|[^\d.])(\d{1,3}(?:,\d{3})*\.\d{2}|\d+\.\d{2})(?!\d)/g;
+  let match;
+  while ((match = regex.exec(normalized)) !== null) {
+    const after = normalized.slice(match.index + match[0].length, match.index + match[0].length + 6).trim();
+    if (/^(น\.?|hr|am|pm)/i.test(after)) continue;
+    const val = Number(match[1].replace(/,/g, ''));
+    if (Number.isFinite(val)) amounts.push(val);
+  }
+  return amounts;
+};
+
+/**
+ * Checks whether OCR text contains our recipient name or account/PromptPay digits
+ * in the recipient section (after "ไปยัง/เข้าบัญชี/ผู้รับ/To" when present).
+ */
+export const checkSlipRecipient = (rawText) => {
+  const text = String(rawText || '');
+  const lines = text
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  // Isolate recipient section if a "To / ไปยัง / เข้าบัญชี" marker is detected so sender name isn't matched
+  const markerIdx = lines.findIndex((l) => /(ไปยัง|เข้าบัญชี|ผู้รับ|บัญชีผู้รับ|\bto\s*:|\bto$)/i.test(l));
+  const recipientSection = markerIdx !== -1 ? lines.slice(markerIdx).join(' ') : text;
+
+  const compact = recipientSection.replace(/[\s\-_]/g, '').toLowerCase();
+  const rawLower = recipientSection.toLowerCase();
+
+  const bankDigits = String(process.env.BANK_ACCOUNT_NUMBER || '201366237').replace(/\D/g, '');
+  const promptPayDigits = String(process.env.PROMPTPAY_NUMBER || '0823247377').replace(/\D/g, '');
+
+  const bankLast4 = bankDigits.slice(-4);     // 6237
+  const bankLast5 = bankDigits.slice(-5);     // 66237
+  const ppLast4 = promptPayDigits.slice(-4);  // 7377
+  const ppLast7 = promptPayDigits.slice(-7);  // 3247377
+
+  const checks = [
+    // Thai & English owner names (including slight OCR missing vowel variants)
+    () => /(ศุภกร|ศภกร|ศุภลา|ศภลา|supakorn|supala)/i.test(recipientSection),
+    // Full or partial bank account number
+    () => compact.includes(bankDigits) || compact.includes(bankLast5),
+    // Masked bank account e.g. xxx-x-x6237-x or ***6237
+    () => new RegExp(`[x*•]{2,}[x*•\\s-]*${bankLast4}`, 'i').test(rawLower),
+    // Full or partial PromptPay number
+    () => compact.includes(promptPayDigits) || compact.includes(ppLast7),
+    // Masked PromptPay e.g. xxx-xxx-7377 or xxx-xxx7377
+    () => new RegExp(`[x*•]{2,}[x*•\\s-]*${ppLast4}`, 'i').test(rawLower),
+  ];
+
+  return checks.some((fn) => fn());
 };
 
 /**
@@ -154,8 +267,9 @@ export const parseThaiBankSlipQr = (qrText) => {
 };
 
 /**
- * Verifies an uploaded slip image.
- * Uses optional external SlipOK API if configured; otherwise verifies Thai Bank Slip Mini-QR + CRC16.
+ * Verifies an uploaded slip image:
+ * 1) Decodes & validates Thai e-Slip Mini-QR + CRC16
+ * 2) Uses external SlipOK API if configured, OR local OCR (eng+tha) to verify recipient & amount
  */
 export const verifyUploadedSlip = async (filePath, expectedAmount) => {
   const qrPayload = await extractQrFromImage(filePath);
@@ -202,12 +316,47 @@ export const verifyUploadedSlip = async (filePath, expectedAmount) => {
           reason: `ยอดเงินในสลิป (฿${receivedAmt.toLocaleString()}) น้อยกว่ายอดที่ต้องชำระ (฿${Number(expectedAmount).toLocaleString()})`,
         };
       }
+      return parsed;
     } catch {
       return {
         valid: false,
         reason: 'ไม่สามารถเชื่อมต่อระบบตรวจสลิปธนาคารได้ชั่วคราว',
       };
     }
+  }
+
+  // Local OCR check on slip text: verify recipient account/name AND transfer amount
+  let ocrText = '';
+  try {
+    ocrText = await runSlipOcr(filePath);
+  } catch (err) {
+    console.warn('Slip OCR error:', err.message);
+    return {
+      valid: false,
+      reason: 'ไม่สามารถอ่านข้อมูลตัวอักษรบนสลิปได้ กรุณาใช้สลิปที่คมชัดหรือติดต่อ Admin',
+    };
+  }
+
+  const expected = Number(expectedAmount);
+  const detectedAmounts = extractSlipAmounts(ocrText);
+  const amountMatched = detectedAmounts.some((amt) => Math.abs(amt - expected) <= 0.01);
+  if (!amountMatched) {
+    const foundText =
+      detectedAmounts.length > 0
+        ? ` (พบยอด ${detectedAmounts.map((a) => `฿${a.toLocaleString()}`).join(', ')})`
+        : '';
+    return {
+      valid: false,
+      reason: `ยอดเงินในสลิปไม่ตรงกับยอดที่ต้องชำระ ฿${expected.toLocaleString()}${foundText}`,
+    };
+  }
+
+  const recipientMatched = checkSlipRecipient(ocrText);
+  if (!recipientMatched) {
+    return {
+      valid: false,
+      reason: 'ชื่อหรือเลขบัญชีผู้รับโอนในสลิปไม่ตรงกับบัญชีร้าน (นาย ศุภกร ศุภลา / 201366237 / 0823247377)',
+    };
   }
 
   return parsed;

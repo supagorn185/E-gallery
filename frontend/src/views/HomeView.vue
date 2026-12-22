@@ -312,7 +312,7 @@ const handleNewsletter = async () => {
                   {{ artist.display_name.charAt(0) }}
                 </div>
                 <div class="min-w-0">
-                  <div class="flex items-center gap-1">
+                  <div class="flex items-center gap-1.5">
                     <p class="text-sm font-bold text-zinc-900 truncate">{{ artist.display_name }}</p>
                     <svg
                       v-if="artist.is_verified || artist.role === 'admin'"
@@ -325,7 +325,7 @@ const handleNewsletter = async () => {
                     </svg>
                     <span
                       v-if="artist.role === 'admin'"
-                      class="shrink-0 text-[9px] px-1 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-300 font-bold uppercase"
+                      class="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-300 font-bold uppercase leading-none"
                     >
                       Admin
                     </span>

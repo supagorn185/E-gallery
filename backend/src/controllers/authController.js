@@ -261,7 +261,7 @@ export const getPublicProfile = async (req, res, next) => {
       const [artRows] = await pool.execute(
         `SELECT a.*, ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
                 u.username AS artist_username, u.display_name AS artist_name,
-                u.avatar_url AS artist_avatar, u.is_verified AS artist_verified
+                u.avatar_url AS artist_avatar, u.is_verified AS artist_verified, u.role AS artist_role
          FROM artworks a
          INNER JOIN users u ON u.id = a.artist_id
          WHERE a.artist_id = ? AND a.status = 'published'

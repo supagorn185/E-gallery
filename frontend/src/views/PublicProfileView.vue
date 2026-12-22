@@ -76,18 +76,31 @@ onMounted(loadProfile);
           <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900 break-words">{{ profile.display_name }}</h1>
-              <span
+              <svg
                 v-if="profile.is_verified || profile.role === 'admin'"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold"
-                :class="
-                  profile.role === 'admin'
-                    ? 'bg-amber-50 text-amber-700 border border-amber-300'
-                    : 'bg-sky-50 text-sky-700 border border-sky-200'
-                "
+                class="w-4 h-4 shrink-0"
+                :class="profile.role === 'admin' ? 'text-amber-500' : 'text-sky-600'"
+                viewBox="0 0 20 20"
+                fill="currentColor"
               >
-                {{ profile.role === 'admin' ? 'Admin' : locale.t('publicProfile.verifiedCreator') }}
+                <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" />
+              </svg>
+              <span
+                v-if="profile.role === 'admin'"
+                class="text-[11px] px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-300 uppercase font-bold leading-none"
+              >
+                Admin
               </span>
-              <span class="text-[11px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 uppercase font-bold">
+              <span
+                v-else-if="profile.is_verified"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-sky-50 text-sky-700 border border-sky-200"
+              >
+                {{ locale.t('publicProfile.verifiedCreator') }}
+              </span>
+              <span
+                v-if="profile.role !== 'admin'"
+                class="text-[11px] px-2 py-0.5 rounded-md bg-stone-100 text-zinc-600 uppercase font-bold"
+              >
                 {{ profile.role }}
               </span>
             </div>

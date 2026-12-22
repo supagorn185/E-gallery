@@ -399,12 +399,12 @@ onMounted(loadAdminData);
               {{ (u.display_name || 'U').charAt(0) }}
             </div>
             <div class="min-w-0">
-              <div class="flex items-center gap-1">
+              <div class="flex items-center gap-1.5">
                 <router-link :to="{ name: 'user-profile', params: { id: u.id } }" class="font-bold text-zinc-900 truncate hover:text-violet-700 hover:underline">
-                  {{ u.display_name }} ({{ u.role }})
+                  {{ u.display_name }}
                 </router-link>
                 <svg
-                  v-if="u.is_verified"
+                  v-if="u.is_verified || u.role === 'admin'"
                   class="w-3.5 h-3.5 shrink-0"
                   :class="u.role === 'admin' ? 'text-amber-500' : 'text-sky-600'"
                   viewBox="0 0 20 20"
@@ -413,6 +413,12 @@ onMounted(loadAdminData);
                 >
                   <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" />
                 </svg>
+                <span
+                  class="shrink-0 text-[10px] px-1.5 py-0.5 rounded font-bold uppercase leading-none"
+                  :class="u.role === 'admin' ? 'bg-amber-50 text-amber-700 border border-amber-300' : 'bg-stone-100 text-zinc-600'"
+                >
+                  {{ u.role }}
+                </span>
               </div>
               <p class="text-zinc-500 truncate">{{ u.email }}</p>
             </div>

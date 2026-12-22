@@ -10,8 +10,8 @@ export const listCommissions = async (req, res, next) => {
   try {
     let query = `
       SELECT c.*,
-             cu.display_name AS customer_name, cu.username AS customer_username, cu.is_verified AS customer_verified,
-             ar.display_name AS artist_name, ar.username AS artist_username, ar.is_verified AS artist_verified,
+             cu.display_name AS customer_name, cu.username AS customer_username, cu.is_verified AS customer_verified, cu.role AS customer_role,
+             ar.display_name AS artist_name, ar.username AS artist_username, ar.is_verified AS artist_verified, ar.role AS artist_role,
              t.id AS transaction_id, t.status AS payment_status, t.payment_method, t.slip_url, t.note AS payment_note
       FROM commissions c
       INNER JOIN users cu ON cu.id = c.customer_id

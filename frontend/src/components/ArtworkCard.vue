@@ -211,9 +211,21 @@ const handleAddToCart = () => {
               {{ (artwork.artist_name || 'A').charAt(0) }}
             </div>
             <span class="text-[11px] sm:text-xs font-medium text-zinc-600 truncate hover:underline">{{ artwork.artist_name }}</span>
-            <svg v-if="artwork.artist_verified" class="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-600 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+            <svg
+              v-if="artwork.artist_verified || artwork.artist_role === 'admin'"
+              class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0"
+              :class="artwork.artist_role === 'admin' ? 'text-amber-500' : 'text-sky-600'"
+              viewBox="0 0 20 20"
+              fill="currentColor"
+            >
               <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" />
             </svg>
+            <span
+              v-if="artwork.artist_role === 'admin'"
+              class="shrink-0 text-[9px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-300 font-bold uppercase leading-none"
+            >
+              Admin
+            </span>
           </router-link>
           <span class="hidden sm:inline-block shrink-0 text-[10px] px-2 py-0.5 rounded bg-stone-100 text-zinc-600 font-medium">
             {{ artwork.license_type === 'commercial' ? locale.t('card.commercial') : locale.t('card.personal') }}
@@ -328,12 +340,27 @@ const handleAddToCart = () => {
                 <h3 class="text-lg sm:text-xl font-extrabold text-zinc-900 mt-1 break-words leading-snug">
                   {{ artwork.title }}
                 </h3>
-                <p class="text-xs text-zinc-500 mt-1">
-                  {{ locale.t('card.by') }}
+                <p class="text-xs text-zinc-500 mt-1 flex flex-wrap items-center gap-1">
+                  <span>{{ locale.t('card.by') }}</span>
                   <router-link :to="{ name: 'user-profile', params: { id: artwork.artist_id } }" @click="closeDetail" class="font-bold text-violet-700 hover:underline">
                     {{ artwork.artist_name }}
                   </router-link>
-                  · {{ locale.t('card.licenseLabel') }} {{ artwork.license_type === 'commercial' ? locale.t('card.commercial') : locale.t('card.personal') }}
+                  <svg
+                    v-if="artwork.artist_verified || artwork.artist_role === 'admin'"
+                    class="w-3.5 h-3.5 shrink-0"
+                    :class="artwork.artist_role === 'admin' ? 'text-amber-500' : 'text-sky-600'"
+                    viewBox="0 0 20 20"
+                    fill="currentColor"
+                  >
+                    <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" />
+                  </svg>
+                  <span
+                    v-if="artwork.artist_role === 'admin'"
+                    class="text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-300 font-bold uppercase leading-none"
+                  >
+                    Admin
+                  </span>
+                  <span>· {{ locale.t('card.licenseLabel') }} {{ artwork.license_type === 'commercial' ? locale.t('card.commercial') : locale.t('card.personal') }}</span>
                 </p>
               </div>
               <p class="text-xl sm:text-2xl font-extrabold text-violet-700 shrink-0">฿{{ Number(artwork.price).toLocaleString() }}</p>

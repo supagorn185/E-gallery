@@ -66,7 +66,7 @@ export const listArtworks = async (req, res, next) => {
               ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
               a.status, a.created_at,
               u.username AS artist_username, u.display_name AS artist_name,
-              u.avatar_url AS artist_avatar, u.is_verified AS artist_verified
+              u.avatar_url AS artist_avatar, u.is_verified AS artist_verified, u.role AS artist_role
        FROM artworks a
        INNER JOIN users u ON u.id = a.artist_id
        ${whereClause}
@@ -106,7 +106,7 @@ export const getArtworkById = async (req, res, next) => {
               ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
               a.status, a.created_at,
               u.username AS artist_username, u.display_name AS artist_name,
-              u.avatar_url AS artist_avatar, u.is_verified AS artist_verified,
+              u.avatar_url AS artist_avatar, u.is_verified AS artist_verified, u.role AS artist_role,
               u.commission_open, u.commission_starting_price
        FROM artworks a
        INNER JOIN users u ON u.id = a.artist_id

@@ -81,8 +81,10 @@ export const getArtistById = async (req, res, next) => {
     }
 
     const [artworks] = await pool.execute(
-      `SELECT a.*, ${ARTWORK_SALES_COUNT_SQL} AS sales_count
+      `SELECT a.*, ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
+              u.role AS artist_role, u.is_verified AS artist_verified
        FROM artworks a
+       INNER JOIN users u ON u.id = a.artist_id
        WHERE a.artist_id = ? AND a.status = 'published'
        ORDER BY a.created_at DESC`,
       [req.params.id]

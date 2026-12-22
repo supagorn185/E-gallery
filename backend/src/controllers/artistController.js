@@ -1,18 +1,24 @@
 import pool from '../config/db.js';
 import { ARTWORK_SALES_COUNT_SQL } from './artworkController.js';
+import { getShowAdminInArtists } from './settingsController.js';
 
 export const listArtists = async (req, res, next) => {
   try {
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
     const commissionOnly = req.query.commission_open === 'true';
+    const showAdmin = await getShowAdminInArtists();
 
-    const where = ["u.role = 'artist'", 'u.is_active = 1', 'u.is_banned = 0'];
+    const where = [
+      showAdmin ? "u.role IN ('artist', 'admin')" : "u.role = 'artist'",
+      'u.is_active = 1',
+      'u.is_banned = 0',
+    ];
     if (commissionOnly) {
       where.push('u.commission_open = 1');
     }
 
     const [rows] = await pool.query(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
+      `SELECT u.id, u.username, u.display_name, u.role, u.avatar_url, u.bio,
               u.commission_open, u.max_queue, u.commission_starting_price, u.turnaround_days,
               u.is_verified,
               (
@@ -44,7 +50,11 @@ export const listArtists = async (req, res, next) => {
       rates: ratesByArtist.get(artist.id) || [],
     }));
 
-    res.json({ success: true, data: enriched });
+    res.json({
+      success: true,
+      data: enriched,
+      meta: { show_admin_in_artists: showAdmin },
+    });
   } catch (err) {
     next(err);
   }
@@ -52,8 +62,10 @@ export const listArtists = async (req, res, next) => {
 
 export const getArtistById = async (req, res, next) => {
   try {
+    const showAdmin = await getShowAdminInArtists();
+    const roleClause = showAdmin ? "u.role IN ('artist', 'admin')" : "u.role = 'artist'";
     const [rows] = await pool.execute(
-      `SELECT u.id, u.username, u.display_name, u.avatar_url, u.bio,
+      `SELECT u.id, u.username, u.display_name, u.role, u.avatar_url, u.bio,
               u.commission_open, u.max_queue, u.commission_starting_price, u.turnaround_days,
               u.is_verified,
               (
@@ -63,7 +75,7 @@ export const getArtistById = async (req, res, next) => {
               u.created_at,
               (SELECT COUNT(*) FROM commissions c WHERE c.artist_id = u.id AND c.status IN ('queued', 'in_progress', 'review')) AS active_queue
        FROM users u
-       WHERE u.id = ? AND u.role = 'artist' AND u.is_active = 1 AND u.is_banned = 0
+       WHERE u.id = ? AND ${roleClause} AND u.is_active = 1 AND u.is_banned = 0
        LIMIT 1`,
       [req.params.id]
     );

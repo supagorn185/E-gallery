@@ -3,7 +3,7 @@ import path from 'path';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { UPLOAD_ROOT } from '../middleware/uploadMiddleware.js';
-import { getPlatformFeeRate } from './settingsController.js';
+import { getPlatformFeeRate, getShowAdminInArtists } from './settingsController.js';
 import { processSlipSubmission } from './paymentController.js';
 
 export const listCommissions = async (req, res, next) => {
@@ -64,10 +64,13 @@ export const createCommission = async (req, res, next) => {
       });
     }
 
+    const showAdmin = await getShowAdminInArtists();
+    const roleClause = showAdmin ? "role IN ('artist', 'admin')" : "role = 'artist'";
+
     const [[artistRow]] = await conn.execute(
       `SELECT id, commission_open, max_queue, commission_starting_price
        FROM users
-       WHERE id = ? AND role = 'artist' AND is_active = 1 AND is_banned = 0
+       WHERE id = ? AND ${roleClause} AND is_active = 1 AND is_banned = 0
        LIMIT 1`,
       [Number(artist_id)]
     );

@@ -3,11 +3,15 @@ import { ref, computed, onMounted } from 'vue';
 import api from '@/api/client';
 import { FALLBACK_ARTISTS, formatCompactCount } from '@/data/mockShowcase';
 import { useLocaleStore } from '@/stores/locale';
+import { useAuthStore } from '@/stores/auth';
 
 const locale = useLocaleStore();
+const auth = useAuthStore();
 const artists = ref(FALLBACK_ARTISTS);
 const searchText = ref('');
 const openOnly = ref(false);
+const showAdminInArtists = ref(true);
+const togglingAdmin = ref(false);
 
 const filteredArtists = computed(() => {
   const q = searchText.value.trim().toLowerCase();
@@ -23,14 +27,32 @@ const filteredArtists = computed(() => {
   });
 });
 
-onMounted(async () => {
+const fetchArtists = async () => {
   try {
     const { data } = await api.get('/artists?limit=30');
-    if (data.data?.length) artists.value = data.data;
+    if (data.data) artists.value = data.data;
+    if (data.meta?.show_admin_in_artists !== undefined) {
+      showAdminInArtists.value = Boolean(data.meta.show_admin_in_artists);
+    }
   } catch {
     // fallback
   }
-});
+};
+
+const toggleAdminVisibility = async () => {
+  if (auth.role !== 'admin' || togglingAdmin.value) return;
+  togglingAdmin.value = true;
+  try {
+    const nextVal = !showAdminInArtists.value;
+    await api.put('/admin/settings', { show_admin_in_artists: nextVal });
+    showAdminInArtists.value = nextVal;
+    await fetchArtists();
+  } finally {
+    togglingAdmin.value = false;
+  }
+};
+
+onMounted(fetchArtists);
 </script>
 
 <template>
@@ -58,6 +80,20 @@ onMounted(async () => {
           "
         >
           {{ locale.t('artists.openOnly') }}
+        </button>
+        <button
+          v-if="auth.role === 'admin'"
+          type="button"
+          :disabled="togglingAdmin"
+          @click="toggleAdminVisibility"
+          class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap disabled:opacity-60"
+          :class="
+            showAdminInArtists
+              ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
+              : 'bg-white text-zinc-700 border-stone-200 hover:border-amber-300'
+          "
+        >
+          {{ showAdminInArtists ? locale.t('artists.toggleAdminOn') : locale.t('artists.toggleAdminOff') }}
         </button>
         <router-link to="/commissions" class="btn-primary text-xs w-full sm:w-auto whitespace-nowrap">
           {{ locale.t('artists.goCommission') }}
@@ -95,9 +131,21 @@ onMounted(async () => {
             <div class="min-w-0 flex-1">
               <div class="flex items-center gap-1.5">
                 <h2 class="text-base font-extrabold text-zinc-900 truncate group-hover:text-violet-700 transition">{{ artist.display_name }}</h2>
-                <svg v-if="artist.is_verified" class="w-4 h-4 text-sky-600 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                <svg
+                  v-if="artist.is_verified || artist.role === 'admin'"
+                  class="w-4 h-4 shrink-0"
+                  :class="artist.role === 'admin' ? 'text-amber-500' : 'text-sky-600'"
+                  viewBox="0 0 20 20"
+                  fill="currentColor"
+                >
                   <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" />
                 </svg>
+                <span
+                  v-if="artist.role === 'admin'"
+                  class="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-300 font-bold uppercase"
+                >
+                  Admin
+                </span>
               </div>
               <p class="text-xs text-zinc-500 line-clamp-2 mt-0.5 leading-relaxed">
                 {{ artist.bio || locale.t('artists.noBio') }}

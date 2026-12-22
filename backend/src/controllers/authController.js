@@ -257,7 +257,7 @@ export const getPublicProfile = async (req, res, next) => {
     let artworks = [];
     let rates = [];
 
-    if (profile.role === ROLES.ARTIST) {
+    if (profile.role === ROLES.ARTIST || profile.role === ROLES.ADMIN) {
       const [artRows] = await pool.execute(
         `SELECT a.*, ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
                 u.username AS artist_username, u.display_name AS artist_name,

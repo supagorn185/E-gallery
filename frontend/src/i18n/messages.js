@@ -208,6 +208,8 @@ export const messages = {
       turnaround: 'ระยะเวลา ~{days} วัน',
       profileBtn: 'ดูโปรไฟล์',
       hireBtn: 'จ้างวาดภาพ',
+      toggleAdminOn: 'แสดงแอดมิน: เปิด',
+      toggleAdminOff: 'แสดงแอดมิน: ปิด',
     },
     commissions: {
       title: 'จ้างวาดภาพ (Commission)',
@@ -610,6 +612,7 @@ export const messages = {
       settingsTitle: 'ตั้งค่าค่าธรรมเนียม & ข้อตกลงการใช้งาน',
       feeRateLabel: 'อัตราค่าธรรมเนียม (เช่น 0.05 = 5%)',
       termsLabel: 'ข้อตกลงการใช้งาน (Terms of Service)',
+      showAdminInArtistsLabel: 'แสดงบัญชี Admin ในทำเนียบศิลปินและหน้าจ้างวาดภาพ',
       saveSettingsBtn: 'บันทึกการตั้งค่า',
       bannersTitle: 'จัดการแบนเนอร์หน้าเว็บ',
       bannerTitlePlaceholder: 'หัวข้อแบนเนอร์',
@@ -830,6 +833,8 @@ export const messages = {
       turnaround: 'Est. ~{days} days',
       profileBtn: 'View Profile',
       hireBtn: 'Commission',
+      toggleAdminOn: 'Show Admin: ON',
+      toggleAdminOff: 'Show Admin: OFF',
     },
     commissions: {
       title: 'Art Commissions',
@@ -1232,6 +1237,7 @@ export const messages = {
       settingsTitle: 'Platform Fee & Terms of Service',
       feeRateLabel: 'Platform Fee Rate (e.g. 0.05 = 5%)',
       termsLabel: 'Terms of Service',
+      showAdminInArtistsLabel: 'Show Admin profile in Artists Directory & Commissions',
       saveSettingsBtn: 'Save Settings',
       bannersTitle: 'Homepage Banners',
       bannerTitlePlaceholder: 'Banner title',

@@ -98,7 +98,7 @@ onMounted(loadProfile);
           </div>
         </div>
 
-        <div v-if="profile.role === 'artist'" class="flex flex-col sm:items-end gap-2 shrink-0 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-stone-100">
+        <div v-if="profile.role === 'artist' || profile.role === 'admin'" class="flex flex-col sm:items-end gap-2 shrink-0 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-stone-100">
           <div class="text-xs text-zinc-600 flex flex-wrap items-center gap-3">
             <span>{{ locale.t('publicProfile.totalSales') }} <strong class="text-zinc-900">{{ formatCompactCount(profile.total_sales) }}</strong></span>
             <span>{{ locale.t('publicProfile.availableSlots') }} <strong class="text-zinc-900">{{ profile.available_slots }} / {{ profile.max_queue }}</strong></span>
@@ -121,8 +121,8 @@ onMounted(loadProfile);
         </div>
       </section>
 
-      <!-- Commission Rates (if Artist) -->
-      <section v-if="profile.role === 'artist' && profile.rates?.length" class="surface-panel p-4 sm:p-6 space-y-3">
+      <!-- Commission Rates (if Artist or Admin) -->
+      <section v-if="(profile.role === 'artist' || profile.role === 'admin') && profile.rates?.length" class="surface-panel p-4 sm:p-6 space-y-3">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
           <h2 class="text-base font-extrabold text-zinc-900">{{ locale.t('publicProfile.ratesTitle') }}</h2>
           <span
@@ -149,7 +149,7 @@ onMounted(loadProfile);
       </section>
 
       <!-- Artist Portfolio Artworks -->
-      <section v-if="profile.role === 'artist'" class="space-y-4">
+      <section v-if="profile.role === 'artist' || profile.role === 'admin'" class="space-y-4">
         <h2 class="text-lg font-extrabold text-zinc-900">{{ locale.t('publicProfile.artworksTitle', { name: profile.display_name, count: profile.artworks?.length || 0 }) }}</h2>
         <div v-if="!profile.artworks?.length" class="surface-panel p-10 text-center text-sm text-zinc-500">
           {{ locale.t('publicProfile.noArtworks') }}

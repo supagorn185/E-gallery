@@ -68,7 +68,7 @@ export const getArtistRevenues = async (_req, res, next) => {
          WHERE c.status = 'completed'
          GROUP BY c.artist_id
        ) comm ON comm.artist_id = u.id
-       WHERE u.role = 'artist'
+       WHERE u.role = 'artist' OR (u.role = 'admin' AND (COALESCE(art.sales_count, 0) + COALESCE(comm.comm_count, 0)) > 0)
        ORDER BY artist_net DESC, u.display_name ASC`
     );
     res.json({ success: true, data: rows });
@@ -322,6 +322,9 @@ export const getSettings = async (_req, res, next) => {
   try {
     const [rows] = await pool.query('SELECT setting_key, setting_value FROM platform_settings');
     const settings = Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
+    if (settings.show_admin_in_artists === undefined) {
+      settings.show_admin_in_artists = 'true';
+    }
     res.json({ success: true, data: settings });
   } catch (err) {
     next(err);
@@ -330,7 +333,7 @@ export const getSettings = async (_req, res, next) => {
 
 export const updateSettings = async (req, res, next) => {
   try {
-    const { platform_fee_rate, terms_of_service } = req.body;
+    const { platform_fee_rate, terms_of_service, show_admin_in_artists } = req.body;
     if (platform_fee_rate !== undefined) {
       const rate = Number(platform_fee_rate);
       if (Number.isNaN(rate) || rate < 0 || rate >= 1) {
@@ -345,6 +348,13 @@ export const updateSettings = async (req, res, next) => {
       await pool.execute(
         "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('terms_of_service', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
         [String(terms_of_service)]
+      );
+    }
+    if (show_admin_in_artists !== undefined) {
+      const enabled = show_admin_in_artists === true || show_admin_in_artists === 'true' || show_admin_in_artists === 1 || show_admin_in_artists === '1';
+      await pool.execute(
+        "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('show_admin_in_artists', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+        [enabled ? 'true' : 'false']
       );
     }
     res.json({ success: true, message: 'บันทึกการตั้งค่าระบบเรียบร้อยแล้ว' });

@@ -11,7 +11,7 @@ export const listCommissions = async (req, res, next) => {
       SELECT c.*,
              cu.display_name AS customer_name, cu.username AS customer_username, cu.is_verified AS customer_verified,
              ar.display_name AS artist_name, ar.username AS artist_username, ar.is_verified AS artist_verified,
-             t.id AS transaction_id, t.status AS payment_status, t.slip_url
+             t.id AS transaction_id, t.status AS payment_status, t.payment_method, t.slip_url, t.note AS payment_note
       FROM commissions c
       INNER JOIN users cu ON cu.id = c.customer_id
       INNER JOIN users ar ON ar.id = c.artist_id
@@ -180,9 +180,15 @@ export const uploadCommissionSlip = async (req, res, next) => {
     }
 
     const slipUrl = `/uploads/slips/${req.file.filename}`;
+    const rawMethod = String(req.body?.payment_method || '').trim();
+    const method = ['promptpay_qr', 'bank_transfer', 'promptpay'].includes(rawMethod)
+      ? rawMethod
+      : 'bank_transfer';
+    const note = req.body?.note ? String(req.body.note).trim() : null;
+
     await pool.execute(
-      "UPDATE transactions SET slip_url = ?, status = 'pending' WHERE commission_id = ? AND type = 'commission_payment'",
-      [slipUrl, comm.id]
+      "UPDATE transactions SET slip_url = ?, payment_method = ?, note = COALESCE(?, note), status = 'pending' WHERE commission_id = ? AND type = 'commission_payment'",
+      [slipUrl, method, note, comm.id]
     );
 
     res.json({

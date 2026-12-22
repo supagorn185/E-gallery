@@ -1,7 +1,60 @@
+import QRCode from 'qrcode';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 
 const OMISE_API_BASE = 'https://api.omise.co';
+const DEFAULT_PROMPTPAY_NUMBER = process.env.PROMPTPAY_NUMBER || '0823247377';
+const DEFAULT_BANK_ACCOUNT = process.env.BANK_ACCOUNT_NUMBER || '201366237';
+const DEFAULT_BANK_ACCOUNT_NAME = process.env.BANK_ACCOUNT_NAME || 'E-gallery';
+
+const hasOmiseKeys = () => {
+  if (process.env.USE_OMISE_GATEWAY !== 'true') return false;
+  const secretKey = process.env.OMISE_SECRET_KEY?.trim() || '';
+  return Boolean(secretKey && !secretKey.includes('xxxx'));
+};
+
+const crc16Ccitt = (input) => {
+  let crc = 0xffff;
+  for (let i = 0; i < input.length; i++) {
+    crc ^= input.charCodeAt(i) << 8;
+    for (let j = 0; j < 8; j++) {
+      crc = crc & 0x8000 ? ((crc << 1) ^ 0x1021) & 0xffff : (crc << 1) & 0xffff;
+    }
+  }
+  return crc.toString(16).toUpperCase().padStart(4, '0');
+};
+
+const tlv = (tag, value) => {
+  const len = String(value.length).padStart(2, '0');
+  return `${tag}${len}${value}`;
+};
+
+const formatPromptPayTarget = (raw) => {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (digits.length === 10 && digits.startsWith('0')) {
+    return { subTag: '01', value: `0066${digits.slice(1)}` };
+  }
+  if (digits.length === 13) {
+    return { subTag: '02', value: digits };
+  }
+  return { subTag: '03', value: digits };
+};
+
+const buildPromptPayPayload = (target, amount) => {
+  const { subTag, value } = formatPromptPayTarget(target);
+  const merchantInfo = tlv('00', 'A000000677010111') + tlv(subTag, value);
+  const numAmount = Number(amount || 0);
+  const amountTag = numAmount > 0 ? tlv('54', numAmount.toFixed(2)) : '';
+  const body =
+    tlv('00', '01') +
+    tlv('01', numAmount > 0 ? '12' : '11') +
+    tlv('29', merchantInfo) +
+    tlv('53', '764') +
+    amountTag +
+    tlv('58', 'TH') +
+    '6304';
+  return `${body}${crc16Ccitt(body)}`;
+};
 
 const getOmiseAuthHeader = () => {
   const secretKey = process.env.OMISE_SECRET_KEY?.trim();
@@ -105,8 +158,25 @@ export const markTransactionAsPaid = async (chargeId) => {
 };
 
 /**
+ * GET /api/payments/config
+ * Returns platform payment channels (PromptPay QR number, Bank account, COD).
+ */
+export const getPaymentConfig = (_req, res) => {
+  res.json({
+    success: true,
+    data: {
+      promptpay_number: DEFAULT_PROMPTPAY_NUMBER,
+      bank_account_number: DEFAULT_BANK_ACCOUNT,
+      bank_account_name: DEFAULT_BANK_ACCOUNT_NAME,
+      cod_enabled: true,
+      gateway_enabled: hasOmiseKeys(),
+    },
+  });
+};
+
+/**
  * POST /api/payments/qr
- * Creates a PromptPay QR Charge on Omise using the Admin's main gateway account.
+ * Creates a PromptPay QR (uses Omise Gateway if configured, otherwise generates Thai PromptPay EMVCo QR).
  */
 export const createPromptPayQR = async (req, res, next) => {
   try {
@@ -138,8 +208,11 @@ export const createPromptPayQR = async (req, res, next) => {
       return res.json({
         success: true,
         data: {
+          mode: hasOmiseKeys() ? 'gateway' : 'promptpay_direct',
           charge_id: tx.gateway_charge_id,
           qr_image_url: tx.gateway_charge_id ? `/api/payments/qr-image/${tx.gateway_charge_id}` : null,
+          promptpay_number: DEFAULT_PROMPTPAY_NUMBER,
+          bank_account_number: DEFAULT_BANK_ACCOUNT,
           amount: Number(tx.amount),
           platform_fee: Number(tx.platform_fee),
           net_amount: Number(tx.net_amount),
@@ -149,13 +222,47 @@ export const createPromptPayQR = async (req, res, next) => {
       });
     }
 
+    // Built-in Thai PromptPay EMVCo QR (always works without Omise activation)
+    const sendDirectPromptPayQR = async () => {
+      const payload = buildPromptPayPayload(DEFAULT_PROMPTPAY_NUMBER, tx.amount);
+      const qrDataUrl = await QRCode.toDataURL(payload, {
+        width: 360,
+        margin: 2,
+        color: { dark: '#18181b', light: '#ffffff' },
+      });
+
+      return res.json({
+        success: true,
+        data: {
+          mode: 'promptpay_direct',
+          charge_id: null,
+          qr_image_url: qrDataUrl,
+          qr_payload: payload,
+          promptpay_number: DEFAULT_PROMPTPAY_NUMBER,
+          bank_account_number: DEFAULT_BANK_ACCOUNT,
+          amount: Number(tx.amount),
+          platform_fee: Number(tx.platform_fee),
+          net_amount: Number(tx.net_amount),
+          status: tx.status,
+          paid: false,
+        },
+      });
+    };
+
+    if (!hasOmiseKeys()) {
+      return await sendDirectPromptPayQR();
+    }
+
     // Reuse existing pending charge if already generated
     if (tx.gateway_charge_id && tx.qr_image_url) {
       return res.json({
         success: true,
         data: {
+          mode: 'gateway',
           charge_id: tx.gateway_charge_id,
           qr_image_url: `/api/payments/qr-image/${tx.gateway_charge_id}`,
+          promptpay_number: DEFAULT_PROMPTPAY_NUMBER,
+          bank_account_number: DEFAULT_BANK_ACCOUNT,
           amount: Number(tx.amount),
           platform_fee: Number(tx.platform_fee),
           net_amount: Number(tx.net_amount),
@@ -167,50 +274,127 @@ export const createPromptPayQR = async (req, res, next) => {
 
     const amountSatang = Math.round(Number(tx.amount) * 100);
     if (amountSatang < 2000) {
+      return await sendDirectPromptPayQR();
+    }
+
+    try {
+      const source = await omisePost('/sources', {
+        type: 'promptpay',
+        amount: String(amountSatang),
+        currency: 'thb',
+      });
+
+      const charge = await omisePost('/charges', {
+        amount: String(amountSatang),
+        currency: 'thb',
+        source: source.id,
+        'metadata[transaction_id]': String(tx.id),
+        'metadata[type]': type,
+        'metadata[target_id]': String(targetId),
+      });
+
+      const downloadUri = charge.source?.scannable_code?.image?.download_uri || null;
+      if (!downloadUri) {
+        return await sendDirectPromptPayQR();
+      }
+
+      await pool.execute(
+        "UPDATE transactions SET gateway_charge_id = ?, qr_image_url = ?, payment_method = 'promptpay_qr' WHERE id = ?",
+        [charge.id, downloadUri, tx.id]
+      );
+
+      res.json({
+        success: true,
+        data: {
+          mode: 'gateway',
+          charge_id: charge.id,
+          qr_image_url: `/api/payments/qr-image/${charge.id}`,
+          promptpay_number: DEFAULT_PROMPTPAY_NUMBER,
+          bank_account_number: DEFAULT_BANK_ACCOUNT,
+          amount: Number(tx.amount),
+          platform_fee: Number(tx.platform_fee),
+          net_amount: Number(tx.net_amount),
+          status: 'pending',
+          paid: false,
+        },
+      });
+    } catch {
+      return await sendDirectPromptPayQR();
+    }
+  } catch (err) {
+    next(err);
+  }
+};
+
+/**
+ * POST /api/payments/cod
+ * Confirms Cash on Delivery (เก็บเงินปลายทาง) for an order or commission.
+ */
+export const confirmCOD = async (req, res, next) => {
+  try {
+    const {
+      type = 'order',
+      id,
+      recipient_name = '',
+      phone = '',
+      address = '',
+      note = '',
+    } = req.body;
+    const targetId = Number(id);
+    if (!targetId || !['order', 'commission'].includes(type)) {
+      return res.status(400).json({ success: false, message: 'ข้อมูลคำสั่งซื้อไม่ถูกต้อง' });
+    }
+    if (!String(phone).trim() || !String(address).trim()) {
       return res.status(400).json({
         success: false,
-        message: 'ยอดชำระผ่าน PromptPay QR ขั้นต่ำ 20 บาท',
+        message: 'กรุณากรอกเบอร์โทรศัพท์และที่อยู่/ช่องทางติดต่อสำหรับเก็บปลายทาง',
       });
     }
 
-    const source = await omisePost('/sources', {
-      type: 'promptpay',
-      amount: String(amountSatang),
-      currency: 'thb',
-    });
+    const txColumn = type === 'commission' ? 'commission_id' : 'order_id';
+    const [txRows] = await pool.execute(
+      `SELECT * FROM transactions WHERE ${txColumn} = ? AND type = ? LIMIT 1`,
+      [targetId, type === 'commission' ? 'commission_payment' : 'order_payment']
+    );
 
-    const charge = await omisePost('/charges', {
-      amount: String(amountSatang),
-      currency: 'thb',
-      source: source.id,
-      'metadata[transaction_id]': String(tx.id),
-      'metadata[type]': type,
-      'metadata[target_id]': String(targetId),
-    });
-
-    const downloadUri = charge.source?.scannable_code?.image?.download_uri || null;
-    if (!downloadUri) {
-      return res.status(502).json({
-        success: false,
-        message: 'ไม่ได้รับรูป QR Code จาก Payment Gateway',
-      });
+    if (txRows.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบรายการชำระเงิน' });
     }
+
+    const tx = txRows[0];
+    if (tx.user_id !== req.user.id && req.user.role !== ROLES.ADMIN) {
+      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์จัดการรายการชำระเงินนี้' });
+    }
+    if (tx.status === 'verified') {
+      return res.status(400).json({ success: false, message: 'รายการนี้ชำระเงินเรียบร้อยแล้ว' });
+    }
+
+    const details = [
+      'เก็บเงินปลายทาง (COD)',
+      recipient_name.trim() ? `ผู้รับ: ${recipient_name.trim()}` : '',
+      `โทร: ${phone.trim()}`,
+      `ที่อยู่/ช่องทาง: ${address.trim()}`,
+      note.trim() ? `หมายเหตุ: ${note.trim()}` : '',
+    ]
+      .filter(Boolean)
+      .join(' | ');
 
     await pool.execute(
-      "UPDATE transactions SET gateway_charge_id = ?, qr_image_url = ?, payment_method = 'promptpay_qr' WHERE id = ?",
-      [charge.id, downloadUri, tx.id]
+      "UPDATE transactions SET payment_method = 'cod', status = 'pending', note = ? WHERE id = ?",
+      [details, tx.id]
     );
+
+    if (type === 'order') {
+      await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [targetId]);
+    }
 
     res.json({
       success: true,
+      message: 'บันทึกคำสั่งซื้อแบบเก็บเงินปลายทาง (COD) เรียบร้อยแล้ว',
       data: {
-        charge_id: charge.id,
-        qr_image_url: `/api/payments/qr-image/${charge.id}`,
-        amount: Number(tx.amount),
-        platform_fee: Number(tx.platform_fee),
-        net_amount: Number(tx.net_amount),
+        payment_method: 'cod',
         status: 'pending',
-        paid: false,
+        note: details,
       },
     });
   } catch (err) {

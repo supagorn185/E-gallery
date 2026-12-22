@@ -335,10 +335,11 @@ onMounted(loadAdminData);
               #{{ tx.id }} · {{ tx.order_number || tx.commission_title || tx.type }} · ฿{{ Number(tx.amount).toLocaleString() }}
             </p>
             <p class="text-xs text-zinc-500">
-              {{ tx.user_name }} · {{ locale.t('admin.txChannel') }} {{ tx.payment_method }} · {{ locale.t('admin.txStatus') }} <strong>{{ tx.status }}</strong>
+              {{ tx.user_name }} · {{ locale.t('admin.txChannel') }} <strong>{{ tx.payment_method }}</strong> · {{ locale.t('admin.txStatus') }} <strong>{{ tx.status }}</strong>
               <span v-if="tx.gateway_charge_id" class="ml-2 font-mono text-[11px] text-zinc-600">({{ tx.gateway_charge_id }})</span>
               <a v-if="tx.slip_url" :href="tx.slip_url" target="_blank" class="ml-2 text-violet-700 font-bold underline">{{ locale.t('admin.viewSlip') }}</a>
             </p>
+            <p v-if="tx.note" class="text-[11px] text-zinc-600 mt-0.5 break-words">{{ tx.note }}</p>
             <p class="text-[11px] text-zinc-500 mt-0.5">
               {{ locale.t('admin.txSplit', { fee: Number(tx.platform_fee).toLocaleString(), net: Number(tx.net_amount).toLocaleString() }) }}
             </p>

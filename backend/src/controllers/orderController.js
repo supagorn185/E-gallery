@@ -33,7 +33,7 @@ export const listOrders = async (req, res, next) => {
     );
 
     const [txs] = await pool.query(
-      `SELECT id, order_id, status, slip_url, note
+      `SELECT id, order_id, payment_method, status, slip_url, note
        FROM transactions
        WHERE order_id IN (${placeholders}) AND type = 'order_payment'`,
       orderIds
@@ -167,9 +167,15 @@ export const uploadOrderSlip = async (req, res, next) => {
     }
 
     const slipUrl = `/uploads/slips/${req.file.filename}`;
+    const rawMethod = String(req.body?.payment_method || '').trim();
+    const method = ['promptpay_qr', 'bank_transfer', 'promptpay'].includes(rawMethod)
+      ? rawMethod
+      : 'bank_transfer';
+    const note = req.body?.note ? String(req.body.note).trim() : null;
+
     await pool.execute(
-      "UPDATE transactions SET slip_url = ?, status = 'pending' WHERE order_id = ? AND type = 'order_payment'",
-      [slipUrl, order.id]
+      "UPDATE transactions SET slip_url = ?, payment_method = ?, note = COALESCE(?, note), status = 'pending' WHERE order_id = ? AND type = 'order_payment'",
+      [slipUrl, method, note, order.id]
     );
     await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [order.id]);
 

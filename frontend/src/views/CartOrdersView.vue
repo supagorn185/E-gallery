@@ -69,7 +69,11 @@ const downloadArtwork = async (artworkId, title) => {
   }
 };
 
-const statusLabel = (status) => {
+const statusLabel = (ord) => {
+  const status = ord?.status;
+  if (status === 'payment_uploaded' && ord?.transaction?.payment_method === 'cod') {
+    return locale.t('cart.orderStatus.cod_pending');
+  }
   const translated = locale.t(`cart.orderStatus.${status}`);
   return translated === `cart.orderStatus.${status}` ? status : translated;
 };
@@ -184,7 +188,7 @@ onMounted(loadData);
                   : 'bg-amber-50 text-amber-800 border border-amber-200'
               "
             >
-              {{ statusLabel(ord.status) }}
+              {{ statusLabel(ord) }}
             </span>
           </div>
 
@@ -207,6 +211,10 @@ onMounted(loadData);
               </button>
               <span v-else class="text-[11px] text-zinc-400 shrink-0">{{ locale.t('cart.waitingSlipApproval') }}</span>
             </div>
+          </div>
+
+          <div v-if="ord.transaction?.note && ord.transaction?.payment_method === 'cod'" class="text-xs text-amber-800 bg-amber-50 border border-amber-200/80 p-2.5 rounded-lg">
+            {{ ord.transaction.note }}
           </div>
 
           <div v-if="ord.transaction?.slip_url" class="text-xs text-zinc-600 flex flex-wrap items-center gap-2">

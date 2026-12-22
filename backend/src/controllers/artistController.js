@@ -200,6 +200,14 @@ export const getMyDashboard = async (req, res, next) => {
 export const updateCommissionSettings = async (req, res, next) => {
   try {
     const { commission_open, max_queue, commission_starting_price, turnaround_days } = req.body;
+    const openingCommission =
+      commission_open === true || commission_open === 'true' || commission_open === 1 || commission_open === '1';
+
+    let resolvedMaxQueue = max_queue !== undefined ? Math.max(1, Number(max_queue)) : null;
+    if (openingCommission && resolvedMaxQueue === null && Number(req.user.max_queue || 0) <= 0) {
+      resolvedMaxQueue = 5;
+    }
+
     await pool.execute(
       `UPDATE users
        SET commission_open = COALESCE(?, commission_open),
@@ -208,15 +216,27 @@ export const updateCommissionSettings = async (req, res, next) => {
            turnaround_days = COALESCE(?, turnaround_days)
        WHERE id = ?`,
       [
-        commission_open !== undefined ? (commission_open ? 1 : 0) : null,
-        max_queue !== undefined ? Math.max(1, Number(max_queue)) : null,
+        commission_open !== undefined ? (openingCommission ? 1 : 0) : null,
+        resolvedMaxQueue,
         commission_starting_price !== undefined ? Math.max(0, Number(commission_starting_price)) : null,
         turnaround_days !== undefined ? Math.max(1, Number(turnaround_days)) : null,
         req.user.id,
       ]
     );
 
-    res.json({ success: true, message: 'บันทึกการตั้งค่ารับงานเรียบร้อยแล้ว' });
+    const [[updated]] = await pool.execute(
+      'SELECT commission_open, max_queue FROM users WHERE id = ? LIMIT 1',
+      [req.user.id]
+    );
+
+    res.json({
+      success: true,
+      message: 'บันทึกการตั้งค่ารับงานเรียบร้อยแล้ว',
+      data: {
+        commission_open: Boolean(updated?.commission_open),
+        max_queue: Number(updated?.max_queue || 0),
+      },
+    });
   } catch (err) {
     next(err);
   }

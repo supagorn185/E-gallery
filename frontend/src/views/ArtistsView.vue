@@ -3,11 +3,15 @@ import { ref, computed, onMounted } from 'vue';
 import api from '@/api/client';
 import { FALLBACK_ARTISTS, formatCompactCount } from '@/data/mockShowcase';
 import { useLocaleStore } from '@/stores/locale';
+import { useAuthStore } from '@/stores/auth';
 
 const locale = useLocaleStore();
+const auth = useAuthStore();
 const artists = ref(FALLBACK_ARTISTS);
 const searchText = ref('');
 const openOnly = ref(false);
+const adminCommissionOpen = ref(Boolean(auth.user?.commission_open));
+const togglingCommission = ref(false);
 
 const filteredArtists = computed(() => {
   const q = searchText.value.trim().toLowerCase();
@@ -23,12 +27,35 @@ const filteredArtists = computed(() => {
   });
 });
 
-onMounted(async () => {
+const fetchArtists = async () => {
   try {
     const { data } = await api.get('/artists?limit=30');
-    if (data.data?.length) artists.value = data.data;
+    if (data.data) artists.value = data.data;
   } catch {
     // fallback
+  }
+};
+
+const toggleAdminCommission = async () => {
+  if (auth.role !== 'admin' || togglingCommission.value) return;
+  togglingCommission.value = true;
+  try {
+    const nextOpen = !adminCommissionOpen.value;
+    const { data } = await api.put('/artists/me/commission-settings', {
+      commission_open: nextOpen,
+    });
+    adminCommissionOpen.value = Boolean(data?.data?.commission_open ?? nextOpen);
+    await Promise.all([auth.fetchMe(), fetchArtists()]);
+  } finally {
+    togglingCommission.value = false;
+  }
+};
+
+onMounted(async () => {
+  await fetchArtists();
+  if (auth.role === 'admin') {
+    const me = await auth.fetchMe();
+    if (me) adminCommissionOpen.value = Boolean(me.commission_open);
   }
 });
 </script>
@@ -58,6 +85,20 @@ onMounted(async () => {
           "
         >
           {{ locale.t('artists.openOnly') }}
+        </button>
+        <button
+          v-if="auth.role === 'admin'"
+          type="button"
+          :disabled="togglingCommission"
+          @click="toggleAdminCommission"
+          class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap disabled:opacity-60"
+          :class="
+            adminCommissionOpen
+              ? 'bg-amber-500 text-white border-amber-500 shadow-sm hover:bg-amber-600'
+              : 'bg-white text-zinc-700 border-stone-200 hover:border-amber-400'
+          "
+        >
+          {{ adminCommissionOpen ? locale.t('artists.adminOpenToggleOn') : locale.t('artists.adminOpenToggleOff') }}
         </button>
         <router-link to="/commissions" class="btn-primary text-xs w-full sm:w-auto whitespace-nowrap">
           {{ locale.t('artists.goCommission') }}

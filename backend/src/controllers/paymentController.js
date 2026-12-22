@@ -292,7 +292,7 @@ export const processSlipSubmission = async ({
 
 /**
  * GET /api/payments/config
- * Returns platform payment channels (PromptPay QR number, Bank account, COD).
+ * Returns platform payment channels (PromptPay QR number, Bank account).
  */
 export const getPaymentConfig = (_req, res) => {
   res.json({
@@ -304,7 +304,6 @@ export const getPaymentConfig = (_req, res) => {
       bank_account_name: DEFAULT_BANK_ACCOUNT_NAME,
       admin_email: process.env.ADMIN_CONTACT_EMAIL || 'admin@egallery.test',
       admin_phone: DEFAULT_PROMPTPAY_NUMBER,
-      cod_enabled: true,
       gateway_enabled: hasOmiseKeys(),
     },
   });
@@ -457,82 +456,6 @@ export const createPromptPayQR = async (req, res, next) => {
     } catch {
       return await sendDirectPromptPayQR();
     }
-  } catch (err) {
-    next(err);
-  }
-};
-
-/**
- * POST /api/payments/cod
- * Confirms Cash on Delivery (เก็บเงินปลายทาง) for an order or commission.
- */
-export const confirmCOD = async (req, res, next) => {
-  try {
-    const {
-      type = 'order',
-      id,
-      recipient_name = '',
-      phone = '',
-      address = '',
-      note = '',
-    } = req.body;
-    const targetId = Number(id);
-    if (!targetId || !['order', 'commission'].includes(type)) {
-      return res.status(400).json({ success: false, message: 'ข้อมูลคำสั่งซื้อไม่ถูกต้อง' });
-    }
-    if (!String(phone).trim() || !String(address).trim()) {
-      return res.status(400).json({
-        success: false,
-        message: 'กรุณากรอกเบอร์โทรศัพท์และที่อยู่/ช่องทางติดต่อสำหรับเก็บปลายทาง',
-      });
-    }
-
-    const txColumn = type === 'commission' ? 'commission_id' : 'order_id';
-    const [txRows] = await pool.execute(
-      `SELECT * FROM transactions WHERE ${txColumn} = ? AND type = ? LIMIT 1`,
-      [targetId, type === 'commission' ? 'commission_payment' : 'order_payment']
-    );
-
-    if (txRows.length === 0) {
-      return res.status(404).json({ success: false, message: 'ไม่พบรายการชำระเงิน' });
-    }
-
-    const tx = txRows[0];
-    if (tx.user_id !== req.user.id && req.user.role !== ROLES.ADMIN) {
-      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์จัดการรายการชำระเงินนี้' });
-    }
-    if (tx.status === 'verified') {
-      return res.status(400).json({ success: false, message: 'รายการนี้ชำระเงินเรียบร้อยแล้ว' });
-    }
-
-    const details = [
-      'เก็บเงินปลายทาง (COD)',
-      recipient_name.trim() ? `ผู้รับ: ${recipient_name.trim()}` : '',
-      `โทร: ${phone.trim()}`,
-      `ที่อยู่/ช่องทาง: ${address.trim()}`,
-      note.trim() ? `หมายเหตุ: ${note.trim()}` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
-
-    await pool.execute(
-      "UPDATE transactions SET payment_method = 'cod', status = 'pending', note = ? WHERE id = ?",
-      [details, tx.id]
-    );
-
-    if (type === 'order') {
-      await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [targetId]);
-    }
-
-    res.json({
-      success: true,
-      message: 'บันทึกคำสั่งซื้อแบบเก็บเงินปลายทาง (COD) เรียบร้อยแล้ว',
-      data: {
-        payment_method: 'cod',
-        status: 'pending',
-        note: details,
-      },
-    });
   } catch (err) {
     next(err);
   }

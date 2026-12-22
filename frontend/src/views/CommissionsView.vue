@@ -350,16 +350,12 @@ onMounted(loadData);
             </button>
           </div>
 
-          <div v-if="item.payment_method === 'cod' && item.payment_note" class="text-xs text-amber-800 bg-amber-50 border border-amber-200/80 p-2.5 rounded-lg">
-            {{ item.payment_note }}
-          </div>
-
           <div v-if="auth.role === 'customer' && item.payment_status !== 'verified'" class="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-200">
             <router-link
               :to="{ name: 'payment', query: { type: 'commission', id: item.id } }"
               class="btn-primary py-1.5 px-3.5 text-xs"
             >
-              {{ item.slip_url || item.payment_method === 'cod' ? locale.t('commissions.goPaymentOrReupload') : locale.t('commissions.goPayment') }}
+              {{ item.slip_url ? locale.t('commissions.goPaymentOrReupload') : locale.t('commissions.goPayment') }}
             </router-link>
             <a v-if="item.slip_url" :href="item.slip_url" target="_blank" class="text-xs text-violet-700 font-semibold underline">
               {{ locale.t('commissions.viewSlip') }}

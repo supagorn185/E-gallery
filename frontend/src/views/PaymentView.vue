@@ -1,5 +1,5 @@
 <script setup>
-import { ref, reactive, computed, onMounted, onUnmounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '@/api/client';
 import { useLocaleStore } from '@/stores/locale';
@@ -27,7 +27,7 @@ const paymentConfig = ref({
   admin_phone: '0823247377',
 });
 
-const method = ref('qr'); // 'qr' | 'bank' | 'cod'
+const method = ref('qr'); // 'qr' | 'bank'
 const slipFile = ref(null);
 const slipPreview = ref('');
 const transferNote = ref('');
@@ -37,14 +37,6 @@ const lastChannelMethod = ref('promptpay_qr');
 const copiedField = ref('');
 const message = ref('');
 const errorMsg = ref('');
-
-const codForm = reactive({
-  recipient_name: '',
-  phone: '',
-  address: '',
-  note: '',
-});
-const codSubmitting = ref(false);
 
 let pollTimer = null;
 
@@ -66,12 +58,6 @@ const copyText = async (text, key) => {
     // ignore clipboard failures on restricted browsers
   }
 };
-
-const isCodPending = computed(() => {
-  if (!record.value || isPaid.value) return false;
-  const pm = record.value.transaction?.payment_method || record.value.payment_method;
-  return pm === 'cod';
-});
 
 const loadTarget = async () => {
   loading.value = true;
@@ -115,8 +101,7 @@ const loadTarget = async () => {
       stopPolling();
     } else {
       const pm = found.transaction?.payment_method || found.payment_method;
-      if (pm === 'cod') method.value = 'cod';
-      else if (pm === 'bank_transfer') method.value = 'bank';
+      if (pm === 'bank_transfer') method.value = 'bank';
       await generateQR();
     }
   } catch (err) {
@@ -240,32 +225,6 @@ const submitSlip = async (channelMethod, manualEscalation = false) => {
   }
 };
 
-const submitCOD = async () => {
-  errorMsg.value = '';
-  message.value = '';
-  if (!codForm.phone.trim() || !codForm.address.trim()) {
-    errorMsg.value = locale.t('payment.codRequiredError');
-    return;
-  }
-  codSubmitting.value = true;
-  try {
-    await api.post('/payments/cod', {
-      type: paymentType.value,
-      id: targetId.value,
-      recipient_name: codForm.recipient_name,
-      phone: codForm.phone,
-      address: codForm.address,
-      note: codForm.note,
-    });
-    message.value = locale.t('payment.codSuccess');
-    await loadTarget();
-  } catch (err) {
-    errorMsg.value = err.response?.data?.message || locale.t('payment.codError');
-  } finally {
-    codSubmitting.value = false;
-  }
-};
-
 const backRoute = computed(() => (paymentType.value === 'commission' ? '/commissions' : '/orders'));
 
 onMounted(loadTarget);
@@ -354,7 +313,7 @@ onUnmounted(stopPolling);
         </div>
       </section>
 
-      <!-- Right: 3 Payment Methods (PromptPay QR / Bank Transfer / COD) -->
+      <!-- Right: 2 Payment Methods (PromptPay QR / Bank Transfer) -->
       <section class="lg:col-span-7 surface-panel p-4 sm:p-6 space-y-4">
         <div v-if="isPaid" class="p-6 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
           <div class="w-12 h-12 mx-auto rounded-full bg-emerald-600 text-white flex items-center justify-center">
@@ -372,8 +331,8 @@ onUnmounted(stopPolling);
         </div>
 
         <template v-else>
-          <!-- 3 Payment Tabs -->
-          <div class="grid grid-cols-3 gap-1.5 bg-stone-100 p-1 rounded-xl">
+          <!-- 2 Payment Tabs -->
+          <div class="grid grid-cols-2 gap-1.5 bg-stone-100 p-1 rounded-xl">
             <button
               type="button"
               @click="method = 'qr'"
@@ -389,14 +348,6 @@ onUnmounted(stopPolling);
               :class="method === 'bank' ? 'bg-white text-violet-700 shadow-sm' : 'text-zinc-600 hover:text-zinc-900'"
             >
               {{ locale.t('payment.tabBank') }}
-            </button>
-            <button
-              type="button"
-              @click="method = 'cod'"
-              class="py-2 px-2 rounded-lg text-[11px] sm:text-xs font-bold transition truncate"
-              :class="method === 'cod' ? 'bg-white text-violet-700 shadow-sm' : 'text-zinc-600 hover:text-zinc-900'"
-            >
-              {{ locale.t('payment.tabCod') }}
             </button>
           </div>
 
@@ -550,74 +501,6 @@ onUnmounted(stopPolling);
               {{ submitting ? locale.t('payment.uploading') : locale.t('payment.confirmSlipBtn') }}
             </button>
           </form>
-
-          <!-- 3) Cash on Delivery (COD) View -->
-          <div v-else class="space-y-4">
-            <div v-if="isCodPending" class="p-4 rounded-xl bg-amber-50 border border-amber-200 space-y-2">
-              <p class="text-sm font-extrabold text-amber-900">{{ locale.t('payment.codSubmittedTitle') }}</p>
-              <p class="text-xs text-amber-800 leading-relaxed">{{ locale.t('payment.codSubmittedDesc') }}</p>
-              <p v-if="record.transaction?.note || record.payment_note" class="text-[11px] text-amber-900 bg-white/80 p-2.5 rounded-lg border border-amber-200/70">
-                {{ record.transaction?.note || record.payment_note }}
-              </p>
-              <div class="pt-1">
-                <router-link :to="backRoute" class="btn-secondary text-xs py-2">{{ locale.t('payment.backBtn') }}</router-link>
-              </div>
-            </div>
-
-            <form @submit.prevent="submitCOD" class="space-y-3.5">
-              <div class="p-3.5 rounded-xl bg-[#FAF9F7] border border-stone-200 space-y-1">
-                <p class="text-xs font-extrabold text-zinc-900">{{ locale.t('payment.codTitle') }}</p>
-                <p class="text-xs text-zinc-600">{{ locale.t('payment.codDesc') }}</p>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('payment.codNameLabel') }}</label>
-                  <input
-                    v-model="codForm.recipient_name"
-                    type="text"
-                    :placeholder="locale.t('payment.codNamePlaceholder')"
-                    class="field-input"
-                  />
-                </div>
-                <div>
-                  <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('payment.codPhoneLabel') }}</label>
-                  <input
-                    v-model="codForm.phone"
-                    type="tel"
-                    required
-                    :placeholder="locale.t('payment.codPhonePlaceholder')"
-                    class="field-input"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('payment.codAddressLabel') }}</label>
-                <textarea
-                  v-model="codForm.address"
-                  rows="2"
-                  required
-                  :placeholder="locale.t('payment.codAddressPlaceholder')"
-                  class="field-input"
-                ></textarea>
-              </div>
-
-              <div>
-                <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('payment.codNoteLabel') }}</label>
-                <input
-                  v-model="codForm.note"
-                  type="text"
-                  :placeholder="locale.t('payment.codNotePlaceholder')"
-                  class="field-input"
-                />
-              </div>
-
-              <button type="submit" :disabled="codSubmitting" class="btn-primary w-full py-3">
-                {{ codSubmitting ? locale.t('payment.codSubmitting') : locale.t('payment.codConfirmBtn') }}
-              </button>
-            </form>
-          </div>
         </template>
       </section>
     </div>

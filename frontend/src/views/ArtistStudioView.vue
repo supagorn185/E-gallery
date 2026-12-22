@@ -134,6 +134,20 @@ const deleteArtwork = async (id) => {
   await loadAll();
 };
 
+const toggleArtworkStock = async (art) => {
+  message.value = '';
+  errorMsg.value = '';
+  try {
+    const isCurrentlySoldOut = art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0;
+    const nextStock = isCurrentlySoldOut ? '' : '0';
+    await api.put(`/artworks/${art.id}`, { stock: nextStock });
+    message.value = isCurrentlySoldOut ? locale.t('studio.msgRestocked') : locale.t('studio.msgMarkedSoldOut');
+    await loadAll();
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || locale.t('studio.errSaveArt');
+  }
+};
+
 const saveCommissionSettings = async () => {
   message.value = '';
   await api.put('/artists/me/commission-settings', settingsForm);
@@ -449,7 +463,18 @@ onMounted(loadAll);
               </p>
             </div>
           </div>
-          <div class="flex gap-2 shrink-0 justify-end">
+          <div class="flex flex-wrap gap-2 shrink-0 justify-end">
+            <button
+              @click="toggleArtworkStock(art)"
+              class="px-3 py-1.5 rounded-lg text-xs font-bold border"
+              :class="
+                art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-amber-50 border-amber-200 text-amber-800'
+              "
+            >
+              {{ art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0 ? locale.t('studio.restockBtn') : locale.t('studio.markSoldOutBtn') }}
+            </button>
             <button @click="editArtwork(art)" class="btn-secondary py-1.5 px-3 text-xs">{{ locale.t('common.edit') }}</button>
             <button @click="deleteArtwork(art.id)" class="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{{ locale.t('common.delete') }}</button>
           </div>

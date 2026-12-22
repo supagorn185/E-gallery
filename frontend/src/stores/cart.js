@@ -53,6 +53,10 @@ export const useCartStore = defineStore('cart', () => {
   };
 
   const addItem = (artwork) => {
+    if (artwork.status && artwork.status !== 'published') return false;
+    if (artwork.stock !== null && artwork.stock !== undefined && Number(artwork.stock) <= 0) {
+      return false;
+    }
     if (items.value.some((i) => i.id === artwork.id)) return false;
     items.value.push({
       id: artwork.id,

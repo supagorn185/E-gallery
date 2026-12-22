@@ -91,6 +91,12 @@ const moderateArtwork = async (id, status) => {
   await loadAdminData();
 };
 
+const toggleAdminArtworkStock = async (a) => {
+  const isSoldOut = a.stock !== null && a.stock !== undefined && Number(a.stock) <= 0;
+  await api.put(`/artworks/${a.id}`, { stock: isSoldOut ? '' : '0' });
+  await loadAdminData();
+};
+
 const deleteArtwork = async (id) => {
   await api.delete(`/artworks/${id}`);
   await loadAdminData();
@@ -438,9 +444,26 @@ onMounted(loadAdminData);
         <div v-for="a in artworks" :key="a.id" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="min-w-0">
             <p class="font-bold text-zinc-900 truncate">{{ a.title }}</p>
-            <p class="text-zinc-500">{{ locale.t('admin.moderationMeta', { artist: a.artist_name, status: a.status }) }}</p>
+            <p class="text-zinc-500">
+              {{ locale.t('admin.moderationMeta', { artist: a.artist_name, status: a.status }) }}
+              ·
+              <span :class="a.stock !== null && a.stock !== undefined && Number(a.stock) <= 0 ? 'text-rose-600 font-bold' : ''">
+                {{ a.stock === null || a.stock === undefined ? locale.t('studio.stockUnlimited') : Number(a.stock) <= 0 ? locale.t('studio.stockSoldOut') : locale.t('studio.stockRemaining', { count: a.stock }) }}
+              </span>
+            </p>
           </div>
-          <div class="flex gap-1.5 shrink-0">
+          <div class="flex flex-wrap gap-1.5 shrink-0">
+            <button
+              @click="toggleAdminArtworkStock(a)"
+              class="px-2.5 py-1 rounded-lg font-bold border"
+              :class="
+                a.stock !== null && a.stock !== undefined && Number(a.stock) <= 0
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                  : 'bg-rose-50 border-rose-200 text-rose-700'
+              "
+            >
+              {{ a.stock !== null && a.stock !== undefined && Number(a.stock) <= 0 ? locale.t('admin.restockBtn') : locale.t('admin.markSoldOutBtn') }}
+            </button>
             <button
               v-if="a.status !== 'suspended'"
               @click="moderateArtwork(a.id, 'suspended')"

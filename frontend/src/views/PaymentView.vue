@@ -94,6 +94,12 @@ const loadTarget = async () => {
     }
     record.value = found;
 
+    if (found.status === 'cancelled' || found.status === 'refunded' || found.status === 'rejected') {
+      errorMsg.value = locale.t('payment.notFoundInAccount');
+      record.value = null;
+      return;
+    }
+
     const alreadyPaid =
       found.status === 'completed' ||
       found.status === 'paid' ||

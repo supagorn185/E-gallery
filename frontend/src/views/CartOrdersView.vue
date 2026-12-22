@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '@/api/client';
 import { useCartStore } from '@/stores/cart';
@@ -23,6 +23,30 @@ const feeAmount = computed(() => Number((cart.total * feeRate.value).toFixed(2))
 const artistNetAmount = computed(() => Number((cart.total - feeAmount.value).toFixed(2)));
 const grandTotal = computed(() => cart.total);
 
+const refreshStockStatus = async () => {
+  if (cart.items.length === 0) {
+    soldOutMap.value = {};
+    return;
+  }
+  const nextMap = {};
+  await Promise.all(
+    cart.items.map(async (item) => {
+      try {
+        const res = await api.get(`/artworks/${item.id}`);
+        const art = res.data?.data;
+        if (!art || art.status !== 'published' || (art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0)) {
+          nextMap[item.id] = true;
+        }
+      } catch (err) {
+        if (err.response?.status === 404) {
+          nextMap[item.id] = true;
+        }
+      }
+    })
+  );
+  soldOutMap.value = nextMap;
+};
+
 const loadData = async () => {
   try {
     const settingsRes = await api.get('/settings/public');
@@ -31,23 +55,7 @@ const loadData = async () => {
     feeRate.value = 0.05;
   }
 
-  if (cart.items.length > 0) {
-    const nextMap = {};
-    await Promise.all(
-      cart.items.map(async (item) => {
-        try {
-          const res = await api.get(`/artworks/${item.id}`);
-          const art = res.data?.data;
-          if (!art || art.status !== 'published' || (art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0)) {
-            nextMap[item.id] = true;
-          }
-        } catch {
-          nextMap[item.id] = true;
-        }
-      })
-    );
-    soldOutMap.value = nextMap;
-  }
+  await refreshStockStatus();
 
   if (!auth.isAuthenticated) return;
   try {
@@ -58,9 +66,21 @@ const loadData = async () => {
   }
 };
 
+watch(
+  () => cart.items.map((i) => i.id).join(','),
+  () => {
+    refreshStockStatus();
+  }
+);
+
 const checkout = async () => {
   message.value = '';
   errorMsg.value = '';
+  await refreshStockStatus();
+  if (hasSoldOutInCart.value) {
+    errorMsg.value = locale.t('card.soldOut');
+    return;
+  }
   try {
     const artwork_ids = cart.items.map((i) => i.id);
     const { data } = await api.post('/orders', {

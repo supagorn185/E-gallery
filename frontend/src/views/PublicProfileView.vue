@@ -104,11 +104,20 @@ onMounted(loadProfile);
             <span>{{ locale.t('publicProfile.availableSlots') }} <strong class="text-zinc-900">{{ profile.available_slots }} / {{ profile.max_queue }}</strong></span>
           </div>
           <router-link
+            v-if="profile.commission_open && profile.available_slots > 0"
             :to="{ name: 'commissions', query: { artist_id: profile.id } }"
             class="btn-primary text-xs px-5 py-2.5 w-full sm:w-auto"
           >
             {{ locale.t('publicProfile.hireBtn') }}
           </router-link>
+          <button
+            v-else
+            type="button"
+            disabled
+            class="btn-secondary text-xs px-5 py-2.5 w-full sm:w-auto opacity-60 cursor-not-allowed"
+          >
+            {{ locale.t('publicProfile.commissionClosed') }}
+          </button>
         </div>
       </section>
 

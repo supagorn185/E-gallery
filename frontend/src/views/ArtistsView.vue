@@ -146,11 +146,20 @@ onMounted(async () => {
               {{ locale.t('artists.profileBtn') }}
             </router-link>
             <router-link
+              v-if="artist.commission_open && (artist.available_slots ?? 1) > 0"
               :to="{ name: 'commissions', query: { artist_id: artist.id } }"
               class="btn-primary text-xs py-2.5"
             >
               {{ locale.t('artists.hireBtn') }}
             </router-link>
+            <button
+              v-else
+              type="button"
+              disabled
+              class="btn-secondary text-xs py-2.5 opacity-60 cursor-not-allowed"
+            >
+              {{ locale.t('artists.queueClosed') }}
+            </button>
           </div>
         </div>
       </article>

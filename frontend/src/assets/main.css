@@ -5,12 +5,19 @@
 @layer base {
   html {
     scroll-behavior: smooth;
+    -webkit-tap-highlight-color: transparent;
   }
 
   body {
     font-family: 'Plus Jakarta Sans', 'Noto Sans Thai', system-ui, sans-serif;
     background-color: #faf9f7;
     color: #18181b;
+    overflow-x: hidden;
+  }
+
+  button,
+  a {
+    touch-action: manipulation;
   }
 }
 
@@ -24,11 +31,11 @@
   }
 
   .surface-panel {
-    @apply rounded-xl border border-stone-200/90 bg-white shadow-[0_1px_3px_rgba(24,24,27,0.04)];
+    @apply rounded-xl border border-stone-200/80 bg-white/90 backdrop-blur-md shadow-[0_8px_28px_-8px_rgba(24,24,27,0.09)];
   }
 
   .field-input {
-    @apply w-full rounded-lg border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15;
+    @apply w-full min-w-0 rounded-lg border border-stone-200 bg-white px-3.5 py-2.5 text-base sm:text-sm text-zinc-900 placeholder:text-zinc-400 outline-none transition focus:border-violet-600 focus:ring-2 focus:ring-violet-600/15;
   }
 }
 
@@ -43,4 +50,14 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+}
+
+.page-fade-enter-active,
+.page-fade-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.page-fade-enter-from,
+.page-fade-leave-to {
+  opacity: 0;
+  transform: translateY(4px);
 }

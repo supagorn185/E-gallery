@@ -131,21 +131,21 @@ const handleChangePassword = async () => {
 </script>
 
 <template>
-  <main class="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+  <main class="max-w-5xl mx-auto px-3.5 sm:px-6 py-6 sm:py-10 space-y-6">
     <!-- Profile Overview Card -->
-    <section class="surface-panel p-6 sm:p-8 shadow-card space-y-5">
-      <div class="flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div class="flex items-start sm:items-center gap-4">
+    <section class="surface-panel p-4 sm:p-8 shadow-card space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
+        <div class="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
           <div class="relative shrink-0">
             <img
               v-if="currentAvatar"
               :src="currentAvatar"
-              class="w-20 h-20 rounded-2xl object-cover border border-stone-200"
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-stone-200"
               alt="avatar"
             />
             <div
               v-else
-              class="w-20 h-20 rounded-2xl bg-zinc-900 text-white text-2xl font-extrabold flex items-center justify-center"
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-zinc-900 text-white text-xl sm:text-2xl font-extrabold flex items-center justify-center"
             >
               {{ (auth.user?.display_name || 'U').charAt(0) }}
             </div>
@@ -160,9 +160,9 @@ const handleChangePassword = async () => {
             </span>
           </div>
 
-          <div class="min-w-0 space-y-1">
+          <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-2xl font-extrabold text-zinc-900 truncate">{{ auth.user?.display_name }}</h1>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900 break-words">{{ auth.user?.display_name }}</h1>
               <span
                 v-if="isVerified"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold"
@@ -177,31 +177,31 @@ const handleChangePassword = async () => {
                 {{ auth.role }}
               </span>
             </div>
-            <p class="text-xs text-zinc-500">@{{ auth.user?.username }} · {{ auth.user?.email }}</p>
+            <p class="text-xs text-zinc-500 break-all">@{{ auth.user?.username }} · {{ auth.user?.email }}</p>
             <p class="text-sm text-zinc-600 max-w-2xl leading-relaxed pt-1">
               {{ auth.user?.bio || locale.t('profile.noBio') }}
             </p>
           </div>
         </div>
 
-        <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0 w-full md:w-auto">
           <button
             v-if="!isEditing"
             @click="openEdit"
-            class="btn-primary text-xs px-4 py-2.5"
+            class="btn-primary text-xs px-4 py-2.5 w-full sm:w-auto"
           >
             {{ locale.t('profile.editProfileBtn') }}
           </button>
           <button
             v-else
             @click="cancelEdit"
-            class="btn-secondary text-xs px-4 py-2.5"
+            class="btn-secondary text-xs px-4 py-2.5 w-full sm:w-auto"
           >
             {{ locale.t('profile.cancelEditBtn') }}
           </button>
           <button
             @click="showPasswordForm = !showPasswordForm"
-            class="btn-secondary text-xs px-4 py-2.5"
+            class="btn-secondary text-xs px-4 py-2.5 w-full sm:w-auto"
           >
             {{ showPasswordForm ? locale.t('profile.hidePwBtn') : locale.t('profile.showPwBtn') }}
           </button>
@@ -288,7 +288,7 @@ const handleChangePassword = async () => {
     <!-- Artist Portfolio Preview on Own Profile -->
     <section v-if="auth.role === 'artist' && publicData" class="space-y-4">
       <div class="flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3 text-xs text-zinc-600">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600">
           <h2 class="text-lg font-extrabold text-zinc-900">{{ locale.t('profile.myPortfolio', { count: publicData.artworks?.length || 0 }) }}</h2>
           <span>· {{ locale.t('profile.soldTimes', { count: formatCompactCount(publicData.total_sales || 0) }) }}</span>
           <span>· {{ locale.t('profile.queueSlots', { active: publicData.available_slots, max: publicData.max_queue }) }}</span>
@@ -299,7 +299,7 @@ const handleChangePassword = async () => {
       <div v-if="!publicData.artworks?.length" class="surface-panel p-10 text-center text-sm text-zinc-500">
         {{ locale.t('profile.noArtworks') }}
       </div>
-      <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <ArtworkCard v-for="art in publicData.artworks" :key="art.id" :artwork="art" />
       </div>
     </section>

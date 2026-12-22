@@ -1,11 +1,27 @@
 <script setup>
-import { ref, onMounted } from 'vue';
+import { ref, computed, onMounted } from 'vue';
 import api from '@/api/client';
 import { FALLBACK_ARTISTS, formatCompactCount } from '@/data/mockShowcase';
 import { useLocaleStore } from '@/stores/locale';
 
 const locale = useLocaleStore();
 const artists = ref(FALLBACK_ARTISTS);
+const searchText = ref('');
+const openOnly = ref(false);
+
+const filteredArtists = computed(() => {
+  const q = searchText.value.trim().toLowerCase();
+  return artists.value.filter((artist) => {
+    const isOpen = artist.commission_open && (artist.available_slots ?? 1) > 0;
+    if (openOnly.value && !isOpen) return false;
+    if (q) {
+      const name = (artist.display_name || '').toLowerCase();
+      const bio = (artist.bio || '').toLowerCase();
+      if (!name.includes(q) && !bio.includes(q)) return false;
+    }
+    return true;
+  });
+});
 
 onMounted(async () => {
   try {
@@ -18,22 +34,49 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-    <div class="surface-panel p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
+    <div class="surface-panel p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-extrabold text-zinc-900">{{ locale.t('artists.title') }}</h1>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900">{{ locale.t('artists.title') }}</h1>
         <p class="text-xs text-zinc-500 mt-1">{{ locale.t('artists.subtitle') }}</p>
       </div>
-      <router-link to="/commissions" class="btn-primary text-xs">
-        {{ locale.t('artists.goCommission') }}
-      </router-link>
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+        <input
+          v-model="searchText"
+          type="text"
+          :placeholder="locale.t('artists.searchPlaceholder')"
+          class="field-input w-full sm:w-52 py-2"
+        />
+        <button
+          type="button"
+          @click="openOnly = !openOnly"
+          class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap"
+          :class="
+            openOnly
+              ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+              : 'bg-white text-zinc-700 border-stone-200 hover:border-emerald-300'
+          "
+        >
+          {{ locale.t('artists.openOnly') }}
+        </button>
+        <router-link to="/commissions" class="btn-primary text-xs w-full sm:w-auto whitespace-nowrap">
+          {{ locale.t('artists.goCommission') }}
+        </router-link>
+      </div>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+    <div v-if="filteredArtists.length === 0" class="surface-panel p-10 text-center space-y-2">
+      <p class="text-sm font-bold text-zinc-700">{{ locale.t('artists.emptyFiltered') }}</p>
+      <button @click="searchText = ''; openOnly = false" class="btn-secondary text-xs">
+        {{ locale.t('artists.showAllArtists') }}
+      </button>
+    </div>
+
+    <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
       <article
-        v-for="artist in artists"
+        v-for="artist in filteredArtists"
         :key="artist.id"
-        class="surface-panel p-5 flex flex-col justify-between gap-4 hover:border-stone-300 hover:shadow-card transition"
+        class="surface-panel p-4 sm:p-5 flex flex-col justify-between gap-4 hover:-translate-y-0.5 hover:border-violet-300/80 hover:shadow-card transition-all duration-200"
       >
         <div class="space-y-3.5">
           <router-link :to="{ name: 'user-profile', params: { id: artist.id } }" class="flex items-start gap-3.5 group">
@@ -72,7 +115,7 @@ onMounted(async () => {
         </div>
 
         <div class="space-y-3">
-          <div class="flex items-center justify-between pt-3 border-t border-stone-100 text-xs">
+          <div class="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-stone-100 text-xs">
             <div>
               <span class="text-zinc-400">{{ locale.t('artists.soldLabel') }}</span>
               <span class="font-bold text-zinc-800 ml-1">{{ formatCompactCount(artist.total_sales || 0) }} {{ locale.t('artists.timesUnit') }}</span>

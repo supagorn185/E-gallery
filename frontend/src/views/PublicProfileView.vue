@@ -31,7 +31,7 @@ onMounted(loadProfile);
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
     <div v-if="loading" class="surface-panel p-12 text-center text-sm text-zinc-500">
       {{ locale.t('publicProfile.loading') }}
     </div>
@@ -43,18 +43,18 @@ onMounted(loadProfile);
 
     <template v-else>
       <!-- Profile Header -->
-      <section class="surface-panel p-6 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div class="flex items-start sm:items-center gap-4">
+      <section class="surface-panel p-4 sm:p-8 flex flex-col md:flex-row md:items-center justify-between gap-5 sm:gap-6">
+        <div class="flex items-start sm:items-center gap-3.5 sm:gap-4 min-w-0">
           <div class="relative shrink-0">
             <img
               v-if="profile.avatar_url"
               :src="profile.avatar_url"
-              class="w-20 h-20 rounded-2xl object-cover border border-stone-200"
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-stone-200"
               alt="avatar"
             />
             <div
               v-else
-              class="w-20 h-20 rounded-2xl bg-zinc-900 text-white text-2xl font-extrabold flex items-center justify-center"
+              class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl bg-zinc-900 text-white text-xl sm:text-2xl font-extrabold flex items-center justify-center"
             >
               {{ (profile.display_name || 'U').charAt(0) }}
             </div>
@@ -73,9 +73,9 @@ onMounted(loadProfile);
             </span>
           </div>
 
-          <div class="space-y-1">
+          <div class="min-w-0 flex-1 space-y-1">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-2xl font-extrabold text-zinc-900">{{ profile.display_name }}</h1>
+              <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900 break-words">{{ profile.display_name }}</h1>
               <span
                 v-if="profile.is_verified || profile.role === 'admin'"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold"
@@ -98,14 +98,14 @@ onMounted(loadProfile);
           </div>
         </div>
 
-        <div v-if="profile.role === 'artist'" class="flex flex-col sm:items-end gap-2 shrink-0">
-          <div class="text-xs text-zinc-600 flex items-center gap-3">
+        <div v-if="profile.role === 'artist'" class="flex flex-col sm:items-end gap-2 shrink-0 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-stone-100">
+          <div class="text-xs text-zinc-600 flex flex-wrap items-center gap-3">
             <span>{{ locale.t('publicProfile.totalSales') }} <strong class="text-zinc-900">{{ formatCompactCount(profile.total_sales) }}</strong></span>
             <span>{{ locale.t('publicProfile.availableSlots') }} <strong class="text-zinc-900">{{ profile.available_slots }} / {{ profile.max_queue }}</strong></span>
           </div>
           <router-link
             :to="{ name: 'commissions', query: { artist_id: profile.id } }"
-            class="btn-primary text-xs px-5 py-2.5"
+            class="btn-primary text-xs px-5 py-2.5 w-full sm:w-auto"
           >
             {{ locale.t('publicProfile.hireBtn') }}
           </router-link>
@@ -113,7 +113,7 @@ onMounted(loadProfile);
       </section>
 
       <!-- Commission Rates (if Artist) -->
-      <section v-if="profile.role === 'artist' && profile.rates?.length" class="surface-panel p-6 space-y-3">
+      <section v-if="profile.role === 'artist' && profile.rates?.length" class="surface-panel p-4 sm:p-6 space-y-3">
         <div class="flex items-center justify-between border-b border-stone-100 pb-3">
           <h2 class="text-base font-extrabold text-zinc-900">{{ locale.t('publicProfile.ratesTitle') }}</h2>
           <span
@@ -145,7 +145,7 @@ onMounted(loadProfile);
         <div v-if="!profile.artworks?.length" class="surface-panel p-10 text-center text-sm text-zinc-500">
           {{ locale.t('publicProfile.noArtworks') }}
         </div>
-        <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div v-else class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <ArtworkCard v-for="art in profile.artworks" :key="art.id" :artwork="art" />
         </div>
       </section>

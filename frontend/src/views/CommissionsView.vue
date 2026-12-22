@@ -147,9 +147,9 @@ onMounted(loadData);
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
     <!-- Request Form -->
-    <section class="lg:col-span-5 surface-panel p-6 h-fit">
+    <section class="lg:col-span-5 surface-panel p-4 sm:p-6 h-fit">
       <div class="pb-4 border-b border-stone-100 mb-4">
         <h1 class="text-xl font-extrabold text-zinc-900">{{ locale.t('commissions.title') }}</h1>
         <p class="text-xs text-zinc-500 mt-1">{{ locale.t('commissions.subtitle') }}</p>
@@ -168,7 +168,7 @@ onMounted(loadData);
           </select>
         </div>
 
-        <div v-if="selectedArtist" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/80 text-xs flex items-center justify-between">
+        <div v-if="selectedArtist" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/80 text-xs flex flex-wrap items-center justify-between gap-2">
           <span class="font-semibold text-zinc-700">
             {{ locale.t('commissions.queueStatusText', { slots: selectedArtist.available_slots ?? 5, max: selectedArtist.max_queue ?? 5 }) }}
           </span>
@@ -198,7 +198,7 @@ onMounted(loadData);
           />
         </div>
 
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('commissions.budgetLabel') }}</label>
             <input v-model.number="form.budget" type="number" min="100" required class="field-input" />
@@ -216,7 +216,7 @@ onMounted(loadData);
             multiple
             accept="image/png,image/jpeg"
             @change="onRefFilesChange"
-            class="block w-full text-xs text-zinc-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-stone-200 file:bg-white file:text-zinc-700 file:font-semibold"
+            class="block w-full max-w-full overflow-hidden text-xs text-zinc-600 file:mr-3 file:py-2 file:px-3 file:rounded-lg file:border file:border-stone-200 file:bg-white file:text-zinc-700 file:font-semibold"
           />
         </div>
 
@@ -256,7 +256,7 @@ onMounted(loadData);
     </section>
 
     <!-- Commission Tracker -->
-    <section class="lg:col-span-7 surface-panel p-6">
+    <section class="lg:col-span-7 surface-panel p-4 sm:p-6">
       <h2 class="text-lg font-extrabold text-zinc-900 pb-4 border-b border-stone-100 mb-4">
         {{ locale.t('commissions.trackerTitle') }}
       </h2>
@@ -273,12 +273,12 @@ onMounted(loadData);
         <div
           v-for="item in commissions"
           :key="item.id"
-          class="p-4 rounded-xl border border-stone-200 bg-[#FAF9F7] space-y-3"
+          class="p-3.5 sm:p-4 rounded-xl border border-stone-200 bg-[#FAF9F7] space-y-3"
         >
-          <div class="flex items-start justify-between gap-2">
-            <div>
-              <h3 class="text-sm font-extrabold text-zinc-900">{{ item.title }}</h3>
-              <p class="text-xs text-zinc-500 flex flex-wrap items-center gap-1">
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0 flex-1">
+              <h3 class="text-sm font-extrabold text-zinc-900 break-words">{{ item.title }}</h3>
+              <p class="text-xs text-zinc-500 flex flex-wrap items-center gap-1 mt-0.5">
                 <span>{{ locale.t('commissions.artistLabel') }}</span>
                 <router-link :to="{ name: 'user-profile', params: { id: item.artist_id } }" class="font-bold text-zinc-700 hover:text-violet-700 hover:underline">
                   {{ item.artist_name }}
@@ -295,9 +295,9 @@ onMounted(loadData);
                 </svg>
               </p>
             </div>
-            <div class="text-right">
+            <div class="text-right shrink-0">
               <p class="text-sm font-extrabold text-zinc-900">฿{{ Number(item.total_amount || item.budget).toLocaleString() }}</p>
-              <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-white border border-stone-200 text-zinc-700 uppercase">
+              <span class="inline-block text-[10px] font-bold px-2.5 py-0.5 rounded-md bg-white border border-stone-200 text-zinc-700 uppercase">
                 {{ item.status }}
               </span>
             </div>

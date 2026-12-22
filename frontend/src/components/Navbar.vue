@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue';
+import { ref, computed, watch } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { onClickOutside } from '@vueuse/core';
 import { useAuthStore } from '@/stores/auth';
@@ -20,6 +20,14 @@ const dropdownRef = ref(null);
 onClickOutside(dropdownRef, () => {
   menuOpen.value = false;
 });
+
+watch(
+  () => route.fullPath,
+  () => {
+    mobileOpen.value = false;
+    menuOpen.value = false;
+  }
+);
 
 const handleSearch = () => {
   mobileOpen.value = false;
@@ -47,13 +55,13 @@ const navLinks = computed(() => [
 
 <template>
   <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-stone-200">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-6">
+    <div class="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
+      <div class="flex items-center gap-4 lg:gap-6 min-w-0">
         <router-link to="/" class="flex items-center shrink-0 group">
           <img
             src="/logo.png"
             alt="E-gallery"
-            class="h-10 w-auto object-contain transition group-hover:opacity-90"
+            class="h-8 sm:h-10 w-auto object-contain transition group-hover:opacity-90"
           />
         </router-link>
 
@@ -247,7 +255,7 @@ const navLinks = computed(() => [
     </div>
 
     <!-- Mobile Drawer -->
-    <div v-if="mobileOpen" class="lg:hidden border-t border-stone-200 bg-white px-4 py-4 space-y-3">
+    <div v-if="mobileOpen" class="lg:hidden border-t border-stone-200 bg-white px-4 py-4 space-y-3 max-h-[calc(100vh-3.5rem)] overflow-y-auto shadow-lg">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold text-zinc-500">{{ locale.t('nav.languageLabel') }}</span>
         <div class="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs font-bold">
@@ -269,13 +277,18 @@ const navLinks = computed(() => [
           </button>
         </div>
       </div>
-      <form @submit.prevent="handleSearch" class="relative md:hidden">
+      <form @submit.prevent="handleSearch" class="flex items-center gap-2 md:hidden">
         <input
           v-model="searchQuery"
           type="text"
           :placeholder="locale.t('nav.searchPlaceholder')"
-          class="field-input"
+          class="field-input flex-1 py-2"
         />
+        <button type="submit" class="btn-secondary px-3 py-2 shrink-0" :aria-label="locale.t('marketplace.searchBtn')">
+          <svg class="w-4 h-4 text-zinc-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35m0 0A7.5 7.5 0 1 0 6.05 6.05a7.5 7.5 0 0 0 10.6 10.6Z" />
+          </svg>
+        </button>
       </form>
       <nav class="flex flex-col gap-1">
         <router-link
@@ -283,19 +296,50 @@ const navLinks = computed(() => [
           :key="item.to"
           :to="item.to"
           @click="mobileOpen = false"
-          class="px-3 py-2 rounded-lg text-sm font-medium"
+          class="px-3 py-2.5 rounded-lg text-sm font-medium"
           :class="route.path === item.to ? 'bg-stone-100 text-zinc-900 font-semibold' : 'text-zinc-600'"
         >
           {{ item.label }}
         </router-link>
-        <router-link
-          v-if="auth.isAuthenticated"
-          to="/profile"
-          @click="mobileOpen = false"
-          class="px-3 py-2 rounded-lg text-sm font-medium text-zinc-700 hover:bg-stone-50"
-        >
-          {{ locale.t('nav.profile') }}
-        </router-link>
+        <template v-if="auth.isAuthenticated">
+          <div class="my-1 border-t border-stone-100"></div>
+          <router-link
+            to="/profile"
+            @click="mobileOpen = false"
+            class="px-3 py-2.5 rounded-lg text-sm font-medium text-zinc-700 hover:bg-stone-50"
+          >
+            {{ locale.t('nav.profile') }}
+          </router-link>
+          <router-link
+            to="/orders"
+            @click="mobileOpen = false"
+            class="px-3 py-2.5 rounded-lg text-sm font-medium text-zinc-700 hover:bg-stone-50"
+          >
+            {{ locale.t('nav.orders') }}
+          </router-link>
+          <router-link
+            v-if="auth.role === 'artist' || auth.role === 'admin'"
+            to="/artist/studio"
+            @click="mobileOpen = false"
+            class="px-3 py-2.5 rounded-lg text-sm font-semibold text-violet-700 hover:bg-violet-50/70"
+          >
+            {{ locale.t('nav.studio') }}
+          </router-link>
+          <router-link
+            v-if="auth.role === 'admin'"
+            to="/admin"
+            @click="mobileOpen = false"
+            class="px-3 py-2.5 rounded-lg text-sm font-semibold text-zinc-900 hover:bg-stone-50"
+          >
+            {{ locale.t('nav.admin') }}
+          </router-link>
+          <button
+            @click="handleLogout"
+            class="text-left px-3 py-2.5 rounded-lg text-sm font-semibold text-rose-600 hover:bg-rose-50"
+          >
+            {{ locale.t('nav.logout') }}
+          </button>
+        </template>
       </nav>
       <div v-if="!auth.isAuthenticated" class="grid grid-cols-2 gap-2 pt-2 border-t border-stone-100 sm:hidden">
         <router-link to="/login" @click="mobileOpen = false" class="btn-secondary text-center">{{ locale.t('nav.login') }}</router-link>

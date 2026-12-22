@@ -159,7 +159,7 @@ onUnmounted(stopPolling);
 </script>
 
 <template>
-  <main class="max-w-4xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+  <main class="max-w-4xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
     <div>
       <router-link :to="backRoute" class="text-xs font-bold text-violet-700 hover:underline">
         {{ locale.t('payment.backToList') }}
@@ -182,8 +182,8 @@ onUnmounted(stopPolling);
     <div v-else class="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <!-- Left: Summary & Revenue Split -->
       <section class="lg:col-span-5 space-y-5">
-        <div class="surface-panel p-6 space-y-3">
-          <div class="flex items-center justify-between border-b border-stone-100 pb-3">
+        <div class="surface-panel p-4 sm:p-6 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-stone-100 pb-3">
             <h2 class="text-base font-extrabold text-zinc-900">{{ locale.t('payment.summaryTitle') }}</h2>
             <span class="text-xs font-bold px-2.5 py-1 rounded-md bg-stone-100 text-zinc-700">
               {{ record.order_number || `COMM-${record.id}` }}
@@ -221,7 +221,7 @@ onUnmounted(stopPolling);
       </section>
 
       <!-- Right: QR Payment Gateway / Manual Fallback -->
-      <section class="lg:col-span-7 surface-panel p-6 space-y-4">
+      <section class="lg:col-span-7 surface-panel p-4 sm:p-6 space-y-4">
         <div v-if="isPaid" class="p-6 rounded-xl bg-emerald-50 border border-emerald-200 text-center space-y-3">
           <div class="w-12 h-12 mx-auto rounded-full bg-emerald-600 text-white flex items-center justify-center">
             <svg class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
@@ -280,7 +280,7 @@ onUnmounted(stopPolling);
               <img
                 :src="qrData.qr_image_url"
                 alt="PromptPay QR Code"
-                class="w-56 h-56 mx-auto rounded-xl bg-white p-2 border border-stone-200 object-contain"
+                class="w-48 h-48 sm:w-56 sm:h-56 mx-auto rounded-xl bg-white p-2 border border-stone-200 object-contain"
               />
               <p class="text-lg font-extrabold text-violet-700">
                 ฿{{ Number(qrData.amount).toLocaleString() }}

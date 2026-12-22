@@ -78,9 +78,9 @@ onMounted(loadData);
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 grid grid-cols-1 lg:grid-cols-12 gap-6">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
     <!-- Cart -->
-    <section class="lg:col-span-5 surface-panel p-6 h-fit">
+    <section class="lg:col-span-5 surface-panel p-4 sm:p-6 h-fit">
       <div class="flex items-center justify-between pb-4 border-b border-stone-100 mb-4">
         <h1 class="text-xl font-extrabold text-zinc-900">{{ locale.t('cart.title') }}</h1>
         <span class="text-xs font-bold px-2.5 py-1 rounded-md bg-stone-100 text-zinc-700">{{ locale.t('cart.itemsCount', { count: cart.count }) }}</span>
@@ -149,7 +149,7 @@ onMounted(loadData);
     </section>
 
     <!-- Orders & Slip Upload & Downloads -->
-    <section class="lg:col-span-7 surface-panel p-6">
+    <section class="lg:col-span-7 surface-panel p-4 sm:p-6">
       <h2 class="text-xl font-extrabold text-zinc-900 pb-4 border-b border-stone-100 mb-4">
         {{ locale.t('cart.ordersTitle') }}
       </h2>
@@ -164,12 +164,12 @@ onMounted(loadData);
         <div
           v-for="ord in orders"
           :key="ord.id"
-          class="p-4 rounded-xl bg-[#FAF9F7] border border-stone-200/80 space-y-3"
+          class="p-3.5 sm:p-4 rounded-xl bg-[#FAF9F7] border border-stone-200/80 space-y-3"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p class="text-sm font-extrabold text-zinc-900">{{ ord.order_number }}</p>
-              <p class="text-xs text-zinc-500">
+            <div class="min-w-0">
+              <p class="text-sm font-extrabold text-zinc-900 break-all">{{ ord.order_number }}</p>
+              <p class="text-xs text-zinc-500 break-words">
                 {{ locale.t('cart.orderAmountPrefix') }} <strong class="text-zinc-900">฿{{ Number(ord.total_amount).toLocaleString() }}</strong>
                 {{ locale.t('cart.orderSplitDetail', { net: Number(Number(ord.total_amount) - Number(ord.fee_amount)).toLocaleString(), fee: Number(ord.fee_amount).toLocaleString() }) }}
               </p>
@@ -209,7 +209,7 @@ onMounted(loadData);
             </div>
           </div>
 
-          <div v-if="ord.transaction?.slip_url" class="text-xs text-zinc-600 flex items-center gap-2">
+          <div v-if="ord.transaction?.slip_url" class="text-xs text-zinc-600 flex flex-wrap items-center gap-2">
             <span>{{ locale.t('cart.attachedProof') }}</span>
             <a :href="ord.transaction.slip_url" target="_blank" class="text-violet-700 font-bold hover:underline">
               {{ locale.t('cart.viewSlipImage') }}

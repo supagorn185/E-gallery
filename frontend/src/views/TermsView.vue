@@ -19,10 +19,10 @@ onMounted(async () => {
 </script>
 
 <template>
-  <main class="max-w-3xl mx-auto px-4 sm:px-6 py-10">
-    <div class="surface-panel p-6 sm:p-8 space-y-5 shadow-card">
+  <main class="max-w-3xl mx-auto px-3.5 sm:px-6 py-6 sm:py-10">
+    <div class="surface-panel p-4 sm:p-8 space-y-5 shadow-card">
       <div class="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-stone-100">
-        <h1 class="text-2xl font-extrabold text-zinc-900">{{ locale.t('terms.title') }}</h1>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900">{{ locale.t('terms.title') }}</h1>
         <span class="px-3 py-1 rounded-md bg-violet-50 border border-violet-200 text-violet-800 text-xs font-bold">
           {{ locale.t('terms.feeBadge', { percent: feePercent }) }}
         </span>

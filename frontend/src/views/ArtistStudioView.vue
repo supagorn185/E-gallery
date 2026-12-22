@@ -203,13 +203,13 @@ onMounted(loadAll);
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-    <div class="surface-panel p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
+    <div class="surface-panel p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-extrabold text-zinc-900">{{ locale.t('studio.title') }}</h1>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900">{{ locale.t('studio.title') }}</h1>
         <p class="text-xs text-zinc-500 mt-1">{{ locale.t('studio.subtitle') }}</p>
       </div>
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-lg">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-lg w-full lg:w-auto">
         <button
           v-for="tab in [
             { id: 'dashboard', label: locale.t('studio.tabs.dashboard') },
@@ -232,37 +232,37 @@ onMounted(loadAll);
 
     <!-- Tab 1: Artist Revenue & Sales History -->
     <section v-if="activeTab === 'dashboard' && dashboard" class="space-y-6">
-      <div class="grid grid-cols-2 sm:grid-cols-5 gap-4">
-        <div class="surface-panel p-4">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('studio.netRevenueCard') }}</p>
-          <p class="text-2xl font-extrabold text-emerald-700 mt-1">฿{{ (dashboard.total_artist_revenue ?? dashboard.total_earnings).toLocaleString() }}</p>
+          <p class="text-lg sm:text-2xl font-extrabold text-emerald-700 mt-1 truncate">฿{{ (dashboard.total_artist_revenue ?? dashboard.total_earnings).toLocaleString() }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('studio.walletCard') }}</p>
-          <p class="text-2xl font-extrabold text-violet-700 mt-1">฿{{ Number(dashboard.wallet_balance || 0).toLocaleString() }}</p>
+          <p class="text-lg sm:text-2xl font-extrabold text-violet-700 mt-1 truncate">฿{{ Number(dashboard.wallet_balance || 0).toLocaleString() }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('studio.soldCountCard') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ dashboard.sales_history?.length || dashboard.total_orders }}</p>
+          <p class="text-lg sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ dashboard.sales_history?.length || dashboard.total_orders }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('studio.queueCard') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ dashboard.active_queue }} / {{ dashboard.max_queue }}</p>
+          <p class="text-lg sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ dashboard.active_queue }} / {{ dashboard.max_queue }}</p>
         </div>
-        <div class="surface-panel p-4 col-span-2 sm:col-span-1">
+        <div class="surface-panel p-3.5 sm:p-4 col-span-2 sm:col-span-1">
           <p class="text-xs text-zinc-500">{{ locale.t('studio.artworksCard') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ dashboard.total_artworks }}</p>
+          <p class="text-lg sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ dashboard.total_artworks }}</p>
         </div>
       </div>
 
       <!-- Withdrawal Request & History -->
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form @submit.prevent="requestWithdrawal" class="lg:col-span-5 surface-panel p-6 space-y-3.5 h-fit">
+        <form @submit.prevent="requestWithdrawal" class="lg:col-span-5 surface-panel p-4 sm:p-6 space-y-3.5 h-fit">
           <div class="pb-3 border-b border-stone-100">
             <h2 class="text-base font-extrabold text-zinc-900">{{ locale.t('studio.withdrawTitle') }}</h2>
             <p class="text-xs text-zinc-500 mt-0.5">{{ locale.t('studio.withdrawSub') }}</p>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.withdrawAmount') }}</label>
               <input v-model.number="withdrawForm.amount" type="number" min="100" required class="field-input" />
@@ -272,7 +272,7 @@ onMounted(loadAll);
               <input v-model="withdrawForm.bank_name" type="text" required class="field-input" />
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.withdrawAccNum') }}</label>
               <input v-model="withdrawForm.account_number" type="text" required :placeholder="locale.t('studio.withdrawAccNumPlaceholder')" class="field-input" />
@@ -287,7 +287,7 @@ onMounted(loadAll);
           </button>
         </form>
 
-        <div class="lg:col-span-7 surface-panel p-6 space-y-3">
+        <div class="lg:col-span-7 surface-panel p-4 sm:p-6 space-y-3">
           <h2 class="text-base font-extrabold text-zinc-900 pb-3 border-b border-stone-100">
             {{ locale.t('studio.withdrawHistoryTitle') }} ({{ dashboard.withdrawals?.length || 0 }})
           </h2>
@@ -321,7 +321,7 @@ onMounted(loadAll);
         </div>
       </div>
 
-      <div class="surface-panel p-6 space-y-4">
+      <div class="surface-panel p-4 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
           <div>
             <h2 class="text-base font-extrabold text-zinc-900">{{ locale.t('studio.salesHistoryTitle') }}</h2>
@@ -361,7 +361,7 @@ onMounted(loadAll);
 
     <!-- Tab 2: Artworks CRUD + PNG/JPG Upload -->
     <section v-if="activeTab === 'artworks'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <form @submit.prevent="saveArtwork" class="lg:col-span-5 surface-panel p-6 space-y-3.5 h-fit">
+      <form @submit.prevent="saveArtwork" class="lg:col-span-5 surface-panel p-4 sm:p-6 space-y-3.5 h-fit">
         <div class="flex items-center justify-between pb-3 border-b border-stone-100">
           <h2 class="text-lg font-extrabold text-zinc-900">{{ artForm.editingId ? locale.t('studio.editArtTitle') : locale.t('studio.addArtTitle') }}</h2>
           <button v-if="artForm.editingId" type="button" @click="resetArtForm" class="text-xs font-semibold text-zinc-500 hover:text-zinc-900">
@@ -372,7 +372,7 @@ onMounted(loadAll);
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.artTitleLabel') }}</label>
           <input v-model="artForm.title" type="text" required class="field-input" />
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.categoryLabel') }}</label>
             <select v-model="artForm.category" class="field-input">
@@ -384,7 +384,7 @@ onMounted(loadAll);
             <input v-model.number="artForm.price" type="number" min="0" required class="field-input" />
           </div>
         </div>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.licenseLabel') }}</label>
             <select v-model="artForm.license_type" class="field-input">
@@ -404,11 +404,11 @@ onMounted(loadAll);
         </div>
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.previewUploadLabel') }}</label>
-          <input type="file" accept="image/png,image/jpeg" @change="previewFile = $event.target.files?.[0]" class="text-xs text-zinc-600" />
+          <input type="file" accept="image/png,image/jpeg" @change="previewFile = $event.target.files?.[0]" class="block w-full max-w-full overflow-hidden text-xs text-zinc-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-stone-200 file:bg-white file:text-zinc-700 file:font-semibold" />
         </div>
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.finalUploadLabel') }}</label>
-          <input type="file" accept="image/png,image/jpeg" @change="artworkFile = $event.target.files?.[0]" class="text-xs text-zinc-600" />
+          <input type="file" accept="image/png,image/jpeg" @change="artworkFile = $event.target.files?.[0]" class="block w-full max-w-full overflow-hidden text-xs text-zinc-600 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-stone-200 file:bg-white file:text-zinc-700 file:font-semibold" />
         </div>
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.descLabel') }}</label>
@@ -419,9 +419,9 @@ onMounted(loadAll);
         </button>
       </form>
 
-      <div class="lg:col-span-7 surface-panel p-6 space-y-3">
+      <div class="lg:col-span-7 surface-panel p-4 sm:p-6 space-y-3">
         <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100">{{ locale.t('studio.myArtworksTitle', { count: artworks.length }) }}</h2>
-        <div v-for="art in artworks" :key="art.id" class="p-3.5 rounded-lg bg-[#FAF9F7] border border-stone-200/80 flex items-center justify-between gap-3">
+        <div v-for="art in artworks" :key="art.id" class="p-3.5 rounded-lg bg-[#FAF9F7] border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
             <img :src="art.preview_url" class="w-14 h-11 rounded-md object-cover bg-stone-200 shrink-0" alt="" />
             <div class="min-w-0">
@@ -429,9 +429,9 @@ onMounted(loadAll);
               <p class="text-xs text-zinc-500">{{ art.category }} · ฿{{ Number(art.price).toLocaleString() }} · {{ locale.t('studio.statusLabel') }} {{ art.status }}</p>
             </div>
           </div>
-          <div class="flex gap-2 shrink-0">
-            <button @click="editArtwork(art)" class="btn-secondary py-1 px-3 text-xs">{{ locale.t('common.edit') }}</button>
-            <button @click="deleteArtwork(art.id)" class="px-3 py-1 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{{ locale.t('common.delete') }}</button>
+          <div class="flex gap-2 shrink-0 justify-end">
+            <button @click="editArtwork(art)" class="btn-secondary py-1.5 px-3 text-xs">{{ locale.t('common.edit') }}</button>
+            <button @click="deleteArtwork(art.id)" class="px-3 py-1.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">{{ locale.t('common.delete') }}</button>
           </div>
         </div>
       </div>
@@ -439,13 +439,13 @@ onMounted(loadAll);
 
     <!-- Tab 3: Commission Settings & Rates -->
     <section v-if="activeTab === 'rates'" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
-      <form @submit.prevent="saveCommissionSettings" class="lg:col-span-5 surface-panel p-6 space-y-4 h-fit">
+      <form @submit.prevent="saveCommissionSettings" class="lg:col-span-5 surface-panel p-4 sm:p-6 space-y-4 h-fit">
         <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100">{{ locale.t('studio.commSettingsTitle') }}</h2>
         <label class="flex items-center gap-2.5 text-sm font-bold text-zinc-800 cursor-pointer">
           <input v-model="settingsForm.commission_open" type="checkbox" class="w-4 h-4 accent-violet-700" />
           {{ locale.t('studio.commOpenCheck') }}
         </label>
-        <div class="grid grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.maxQueueLabel') }}</label>
             <input v-model.number="settingsForm.max_queue" type="number" min="1" class="field-input" />
@@ -458,7 +458,7 @@ onMounted(loadAll);
         <button type="submit" class="btn-primary w-full py-2.5">{{ locale.t('studio.saveSettingsBtn') }}</button>
       </form>
 
-      <div class="lg:col-span-7 surface-panel p-6 space-y-4">
+      <div class="lg:col-span-7 surface-panel p-4 sm:p-6 space-y-4">
         <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100">{{ locale.t('studio.ratesTitle') }}</h2>
         <form @submit.prevent="addRate" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
           <input v-model="rateForm.title" type="text" required :placeholder="locale.t('studio.rateTypePlaceholder')" class="field-input text-xs py-2" />
@@ -469,7 +469,7 @@ onMounted(loadAll);
           </div>
         </form>
         <div class="space-y-2">
-          <div v-for="r in dashboard?.rates || []" :key="r.id" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex items-center justify-between text-xs">
+          <div v-for="r in dashboard?.rates || []" :key="r.id" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div>
               <span class="font-bold text-zinc-900">{{ r.title }}</span>
               <span class="text-zinc-500 ml-2">({{ r.size_label }})</span>
@@ -484,10 +484,10 @@ onMounted(loadAll);
     </section>
 
     <!-- Tab 4: Manage Commission Queue, Drafts & Final Deliveries -->
-    <section v-if="activeTab === 'commissions'" class="surface-panel p-6 space-y-4">
+    <section v-if="activeTab === 'commissions'" class="surface-panel p-4 sm:p-6 space-y-4">
       <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100">{{ locale.t('studio.commQueueTitle') }}</h2>
       <div v-if="commissions.length === 0" class="py-8 text-center text-sm text-zinc-500">{{ locale.t('studio.emptyCommissions') }}</div>
-      <div v-for="c in commissions" :key="c.id" class="p-4 rounded-xl bg-[#FAF9F7] border border-stone-200 space-y-3">
+      <div v-for="c in commissions" :key="c.id" class="p-3.5 sm:p-4 rounded-xl bg-[#FAF9F7] border border-stone-200 space-y-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div>
             <p class="text-sm font-extrabold text-zinc-900">{{ c.title }}</p>
@@ -499,11 +499,11 @@ onMounted(loadAll);
         <div class="grid grid-cols-1 md:grid-cols-2 gap-3 bg-white p-3.5 rounded-lg border border-stone-200/80">
           <div>
             <label class="block text-[11px] font-bold text-zinc-700 mb-1">{{ locale.t('studio.draftUploadLabel') }}</label>
-            <input type="file" accept="image/png,image/jpeg" @change="onWorkFile(c.id, 'draft_file', $event)" class="text-xs text-zinc-600" />
+            <input type="file" accept="image/png,image/jpeg" @change="onWorkFile(c.id, 'draft_file', $event)" class="block w-full max-w-full overflow-hidden text-xs text-zinc-600 file:mr-2.5 file:py-1.5 file:px-2.5 file:rounded-md file:border file:border-stone-200 file:bg-stone-50 file:text-zinc-700 file:font-semibold" />
           </div>
           <div>
             <label class="block text-[11px] font-bold text-zinc-700 mb-1">{{ locale.t('studio.finalFileLabel') }}</label>
-            <input type="file" accept="image/png,image/jpeg" @change="onWorkFile(c.id, 'final_file', $event)" class="text-xs text-zinc-600" />
+            <input type="file" accept="image/png,image/jpeg" @change="onWorkFile(c.id, 'final_file', $event)" class="block w-full max-w-full overflow-hidden text-xs text-zinc-600 file:mr-2.5 file:py-1.5 file:px-2.5 file:rounded-md file:border file:border-stone-200 file:bg-stone-50 file:text-zinc-700 file:font-semibold" />
           </div>
           <div class="md:col-span-2">
             <label class="block text-[11px] font-bold text-zinc-700 mb-1">{{ locale.t('studio.draftNoteLabel') }}</label>
@@ -516,7 +516,7 @@ onMounted(loadAll);
             />
           </div>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="grid grid-cols-2 sm:flex sm:flex-wrap gap-2">
           <button @click="updateCommissionProgress(c.id, 'in_progress')" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
             {{ locale.t('studio.btnInProgress') }}
           </button>

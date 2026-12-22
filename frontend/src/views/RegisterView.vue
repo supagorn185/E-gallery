@@ -33,8 +33,8 @@ const handleSubmit = async () => {
 </script>
 
 <template>
-  <div class="min-h-[calc(100vh-4rem)] flex items-center justify-center px-4 py-12">
-    <div class="w-full max-w-md surface-panel p-8 shadow-card">
+  <div class="min-h-[calc(100vh-3.5rem)] sm:min-h-[calc(100vh-4rem)] flex items-center justify-center px-3.5 sm:px-4 py-8 sm:py-12">
+    <div class="w-full max-w-md surface-panel p-5 sm:p-8 shadow-card">
       <div class="mb-6">
         <h1 class="text-2xl font-extrabold text-zinc-900">{{ locale.t('auth.registerTitle') }}</h1>
         <p class="text-sm text-zinc-500 mt-1">{{ locale.t('auth.registerSub') }}</p>

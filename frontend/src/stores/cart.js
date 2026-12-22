@@ -20,6 +20,21 @@ export const useCartStore = defineStore('cart', () => {
   localStorage.removeItem('egallery_cart');
 
   const items = ref(readCart(auth.user?.id));
+  const toast = ref(null);
+  let toastTimer = null;
+
+  const showToast = (message, actionLabel = '', actionTo = '') => {
+    if (toastTimer) clearTimeout(toastTimer);
+    toast.value = { message, actionLabel, actionTo };
+    toastTimer = setTimeout(() => {
+      toast.value = null;
+    }, 3200);
+  };
+
+  const dismissToast = () => {
+    if (toastTimer) clearTimeout(toastTimer);
+    toast.value = null;
+  };
 
   watch(
     () => auth.user?.id,
@@ -65,6 +80,9 @@ export const useCartStore = defineStore('cart', () => {
     items,
     count,
     total,
+    toast,
+    showToast,
+    dismissToast,
     addItem,
     removeItem,
     clearCart,

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRouter } from 'vue-router';
 import api from '@/api/client';
 import ArtworkCard from '@/components/ArtworkCard.vue';
@@ -19,6 +19,8 @@ const categories = ref(CATEGORIES);
 const feePercent = ref(5);
 const platformStats = ref({ artworks: 0, artists: 0, completed_orders: 0, customers: 0 });
 const heroSlide = ref(0);
+const heroPaused = ref(false);
+let heroTimer = null;
 const newsletterEmail = ref('');
 const subscribed = ref(false);
 const newsletterError = ref('');
@@ -45,6 +47,12 @@ const heroSlides = computed(() => {
 });
 
 onMounted(async () => {
+  heroTimer = setInterval(() => {
+    if (!heroPaused.value && heroSlides.value.length > 1) {
+      heroSlide.value = (heroSlide.value + 1) % heroSlides.value.length;
+    }
+  }, 5500);
+
   try {
     const [artRes, artistRes, settingsRes] = await Promise.all([
       api.get('/artworks?limit=5'),
@@ -77,6 +85,10 @@ onMounted(async () => {
   }
 });
 
+onUnmounted(() => {
+  if (heroTimer) clearInterval(heroTimer);
+});
+
 const goCategory = (slug) => {
   router.push({ name: 'marketplace', query: { category: slug } });
 };
@@ -98,31 +110,38 @@ const handleNewsletter = async () => {
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 pt-6 pb-12 space-y-10">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 pt-4 sm:pt-6 pb-10 sm:pb-12 space-y-8 sm:space-y-10">
     <!-- Hero Showcase -->
-    <section class="relative rounded-2xl overflow-hidden bg-[#161322] text-white border border-zinc-800">
+    <section
+      @mouseenter="heroPaused = true"
+      @mouseleave="heroPaused = false"
+      class="relative rounded-2xl overflow-hidden bg-gradient-to-br from-[#191529] via-[#161322] to-[#1e1834] text-white border border-violet-500/20 shadow-card"
+    >
       <div
-        class="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-violet-600/25 blur-3xl"
+        class="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-violet-600/30 blur-3xl"
       ></div>
-      <div class="grid lg:grid-cols-12 gap-8 items-center p-7 sm:p-10 lg:p-12">
-        <div class="lg:col-span-7 relative z-10 space-y-5">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/5 text-xs font-medium text-violet-200">
-            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
-            {{ locale.t('home.heroBadge') }}
+      <div
+        class="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-indigo-500/15 blur-3xl"
+      ></div>
+      <div class="grid lg:grid-cols-12 gap-6 lg:gap-8 items-center p-5 sm:p-10 lg:p-12">
+        <div class="lg:col-span-7 relative z-10 space-y-4 sm:space-y-5">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/5 text-[11px] sm:text-xs font-medium text-violet-200">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
+            <span class="truncate">{{ locale.t('home.heroBadge') }}</span>
           </div>
 
-          <h1 class="text-3xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.18] whitespace-pre-line">
+          <h1 class="text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.2] whitespace-pre-line">
             {{ heroSlides[heroSlide]?.title }}
           </h1>
 
-          <p class="text-sm sm:text-base text-zinc-300 max-w-xl leading-relaxed">
+          <p class="text-xs sm:text-base text-zinc-300 max-w-xl leading-relaxed">
             {{ heroSlides[heroSlide]?.subtitle }}
           </p>
 
-          <div class="pt-1 flex flex-wrap items-center gap-3">
+          <div class="pt-1 flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
             <router-link
               :to="heroSlides[heroSlide]?.link_url || '/marketplace'"
-              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-violet-600 hover:bg-violet-500 text-white transition"
+              class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold bg-violet-600 hover:bg-violet-500 text-white transition"
             >
               {{ locale.t('home.heroViewShop') }}
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -131,7 +150,7 @@ const handleNewsletter = async () => {
             </router-link>
             <router-link
               to="/commissions"
-              class="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold border border-white/20 text-white hover:bg-white/10 transition"
+              class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg text-sm font-semibold border border-white/20 text-white hover:bg-white/10 transition"
             >
               {{ locale.t('home.heroHireArtist') }}
             </router-link>
@@ -158,14 +177,30 @@ const handleNewsletter = async () => {
                 </svg>
               </button>
             </div>
+            <div class="flex items-center gap-1.5">
+              <button
+                v-for="(_, idx) in heroSlides"
+                :key="idx"
+                type="button"
+                @click="heroSlide = idx"
+                class="h-1.5 rounded-full transition-all duration-300"
+                :class="heroSlide === idx ? 'w-6 bg-violet-400' : 'w-2 bg-white/25 hover:bg-white/45'"
+                :aria-label="`Slide ${idx + 1}`"
+              ></button>
+            </div>
             <span>{{ heroSlide + 1 }} / {{ heroSlides.length }}</span>
           </div>
         </div>
 
         <!-- Curated Preview Frames -->
         <div class="lg:col-span-5 relative z-10">
-          <div v-if="heroSlides[heroSlide]?.image_url" class="aspect-[4/3] rounded-xl overflow-hidden border border-white/15">
-            <img :src="heroSlides[heroSlide].image_url" alt="banner" class="w-full h-full object-cover" />
+          <div v-if="heroSlides[heroSlide]?.image_url" class="aspect-[4/3] rounded-xl overflow-hidden border border-white/15 shadow-lg">
+            <img
+              :key="heroSlides[heroSlide].image_url"
+              :src="heroSlides[heroSlide].image_url"
+              alt="banner"
+              class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.03]"
+            />
           </div>
           <div v-else class="grid grid-cols-2 gap-3">
             <div
@@ -223,14 +258,14 @@ const handleNewsletter = async () => {
 
     <!-- Featured Artworks -->
     <section class="space-y-4">
-      <div class="flex items-end justify-between border-b border-stone-200 pb-3">
-        <div>
-          <h2 class="text-xl font-extrabold text-zinc-900">{{ locale.t('home.featuredTitle') }}</h2>
+      <div class="flex items-end justify-between gap-2 border-b border-stone-200 pb-3">
+        <div class="min-w-0">
+          <h2 class="text-lg sm:text-xl font-extrabold text-zinc-900">{{ locale.t('home.featuredTitle') }}</h2>
           <p class="text-xs text-zinc-500 mt-0.5">{{ locale.t('home.featuredSub') }}</p>
         </div>
         <router-link
           to="/marketplace"
-          class="inline-flex items-center gap-1 text-xs font-bold text-violet-700 hover:text-violet-800"
+          class="shrink-0 inline-flex items-center gap-1 text-xs font-bold text-violet-700 hover:text-violet-800"
         >
           {{ locale.t('home.viewAllArtworks') }}
           <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
@@ -239,7 +274,7 @@ const handleNewsletter = async () => {
         </router-link>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
         <ArtworkCard v-for="art in artworks.slice(0, 5)" :key="art.id" :artwork="art" />
       </div>
     </section>
@@ -247,7 +282,7 @@ const handleNewsletter = async () => {
     <!-- Curated Split: Artists Directory + Commission Studio -->
     <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
       <!-- Artist Spotlight List -->
-      <div class="lg:col-span-5 surface-panel p-5 flex flex-col justify-between">
+      <div class="lg:col-span-5 surface-panel p-4 sm:p-5 flex flex-col justify-between">
         <div>
           <div class="flex items-center justify-between pb-3 border-b border-stone-100">
             <div>
@@ -300,16 +335,16 @@ const handleNewsletter = async () => {
       </div>
 
       <!-- Commission Workflow & CTA -->
-      <div class="lg:col-span-7 rounded-xl border border-stone-200 bg-white p-6 sm:p-7 flex flex-col justify-between gap-6">
-        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-5">
+      <div class="lg:col-span-7 rounded-xl border border-stone-200 bg-white p-4 sm:p-7 flex flex-col justify-between gap-5 sm:gap-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-stone-100 pb-4 sm:pb-5">
           <div>
             <span class="text-[11px] font-bold uppercase tracking-wider text-violet-700">Commission Workflow</span>
-            <h2 class="text-xl font-extrabold text-zinc-900 mt-1">{{ locale.t('home.workflowTitle') }}</h2>
+            <h2 class="text-lg sm:text-xl font-extrabold text-zinc-900 mt-1">{{ locale.t('home.workflowTitle') }}</h2>
             <p class="text-xs text-zinc-500 mt-1">
               {{ locale.t('home.workflowSub', { percent: feePercent }) }}
             </p>
           </div>
-          <router-link to="/commissions" class="btn-primary shrink-0">
+          <router-link to="/commissions" class="btn-primary w-full sm:w-auto shrink-0">
             {{ locale.t('home.startCommissionBtn') }}
           </router-link>
         </div>

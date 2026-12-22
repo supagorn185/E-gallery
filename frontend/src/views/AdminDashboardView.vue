@@ -191,13 +191,13 @@ onMounted(loadAdminData);
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
-    <div class="surface-panel p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
+    <div class="surface-panel p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
       <div>
-        <h1 class="text-2xl font-extrabold text-zinc-900">{{ locale.t('admin.title') }}</h1>
+        <h1 class="text-xl sm:text-2xl font-extrabold text-zinc-900">{{ locale.t('admin.title') }}</h1>
         <p class="text-xs text-zinc-500 mt-1">{{ locale.t('admin.subtitle') }}</p>
       </div>
-      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-lg">
+      <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-100 p-1 rounded-lg w-full lg:w-auto">
         <button
           v-for="tab in [
             { id: 'overview', label: locale.t('admin.tabs.overview'), badge: 0 },
@@ -228,43 +228,43 @@ onMounted(loadAdminData);
 
     <!-- Tab 1: Overview & Revenue Split -->
     <section v-if="activeTab === 'overview'" class="space-y-6">
-      <div v-if="stats" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-4">
-        <div class="surface-panel p-4">
+      <div v-if="stats" class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3 sm:gap-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statTotalSales') }}</p>
-          <p class="text-xl font-extrabold text-zinc-900 mt-1">฿{{ stats.total_revenue.toLocaleString() }}</p>
+          <p class="text-lg sm:text-xl font-extrabold text-zinc-900 mt-1 truncate">฿{{ stats.total_revenue.toLocaleString() }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statAdminIncome') }}</p>
-          <p class="text-xl font-extrabold text-violet-700 mt-1">฿{{ stats.total_fees.toLocaleString() }}</p>
+          <p class="text-lg sm:text-xl font-extrabold text-violet-700 mt-1 truncate">฿{{ stats.total_fees.toLocaleString() }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statArtistIncome') }}</p>
-          <p class="text-xl font-extrabold text-emerald-700 mt-1">฿{{ (stats.total_artist_revenue || 0).toLocaleString() }}</p>
+          <p class="text-lg sm:text-xl font-extrabold text-emerald-700 mt-1 truncate">฿{{ (stats.total_artist_revenue || 0).toLocaleString() }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statUsers') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.users }}</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.users }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statArtists') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.artists }}</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.artists }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statArtworks') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.artworks }}</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.artworks }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statOrders') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.orders }}</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.orders }}</p>
         </div>
-        <div class="surface-panel p-4">
+        <div class="surface-panel p-3.5 sm:p-4">
           <p class="text-xs text-zinc-500">{{ locale.t('admin.statCommissions') }}</p>
-          <p class="text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.commissions }}</p>
+          <p class="text-xl sm:text-2xl font-extrabold text-zinc-900 mt-1">{{ stats.commissions }}</p>
         </div>
       </div>
 
       <!-- Per-artist Revenue Table for External Settlement -->
-      <div class="surface-panel p-6">
+      <div class="surface-panel p-4 sm:p-6">
         <div class="pb-3 border-b border-stone-100 mb-3">
           <h2 class="text-lg font-extrabold text-zinc-900">{{ locale.t('admin.artistRevTitle') }}</h2>
           <p class="text-xs text-zinc-500 mt-0.5">{{ locale.t('admin.artistRevSub') }}</p>
@@ -295,7 +295,7 @@ onMounted(loadAdminData);
         </div>
       </div>
 
-      <div class="surface-panel p-6">
+      <div class="surface-panel p-4 sm:p-6">
         <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100 mb-3">{{ locale.t('admin.feeReportTitle') }}</h2>
         <div class="overflow-x-auto">
           <table class="w-full text-xs text-left min-w-[600px]">
@@ -432,9 +432,9 @@ onMounted(loadAdminData);
         </div>
       </div>
 
-      <div class="surface-panel p-6 space-y-2.5">
+      <div class="surface-panel p-4 sm:p-6 space-y-2.5">
         <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100">{{ locale.t('admin.moderationTitle') }}</h2>
-        <div v-for="a in artworks" :key="a.id" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex items-center justify-between gap-2 text-xs">
+        <div v-for="a in artworks" :key="a.id" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
           <div class="min-w-0">
             <p class="font-bold text-zinc-900 truncate">{{ a.title }}</p>
             <p class="text-zinc-500">{{ locale.t('admin.moderationMeta', { artist: a.artist_name, status: a.status }) }}</p>
@@ -499,9 +499,9 @@ onMounted(loadAdminData);
           </div>
         </form>
         <div class="space-y-2">
-          <div v-for="c in categories" :key="c.id" class="p-2.5 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex items-center justify-between text-xs">
-            <span class="font-bold text-zinc-800">{{ c.name }} ({{ c.name_en }}) — {{ c.slug }}</span>
-            <div class="flex gap-3">
+          <div v-for="c in categories" :key="c.id" class="p-2.5 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span class="font-bold text-zinc-800 min-w-0 break-words">{{ c.name }} ({{ c.name_en }}) — {{ c.slug }}</span>
+            <div class="flex gap-3 shrink-0">
               <button @click="editCategory(c)" class="text-violet-700 font-bold hover:underline">{{ locale.t('common.edit') }}</button>
               <button @click="removeCategory(c.id)" class="text-rose-600 font-bold hover:underline">{{ locale.t('common.delete') }}</button>
             </div>
@@ -528,14 +528,14 @@ onMounted(loadAdminData);
           <form @submit.prevent="addBanner" class="space-y-2">
             <input v-model="bannerForm.title" type="text" required :placeholder="locale.t('admin.bannerTitlePlaceholder')" class="field-input py-2 text-xs" />
             <input v-model="bannerForm.subtitle" type="text" :placeholder="locale.t('admin.bannerSubPlaceholder')" class="field-input py-2 text-xs" />
-            <div class="flex flex-wrap items-center gap-2">
-              <input type="file" accept="image/png,image/jpeg" @change="bannerFile = $event.target.files?.[0]" class="text-xs flex-1 text-zinc-600" />
-              <button type="submit" class="btn-primary py-2 px-4 text-xs">{{ locale.t('admin.addBannerBtn') }}</button>
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <input type="file" accept="image/png,image/jpeg" @change="bannerFile = $event.target.files?.[0]" class="block w-full sm:flex-1 max-w-full overflow-hidden text-xs text-zinc-600 file:mr-2.5 file:py-1.5 file:px-2.5 file:rounded-md file:border file:border-stone-200 file:bg-white file:text-zinc-700 file:font-semibold" />
+              <button type="submit" class="btn-primary py-2 px-4 text-xs w-full sm:w-auto">{{ locale.t('admin.addBannerBtn') }}</button>
             </div>
           </form>
-          <div v-for="b in banners" :key="b.id" class="p-2.5 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex items-center justify-between text-xs">
-            <span class="font-semibold truncate text-zinc-800">{{ b.title }}</span>
-            <button @click="removeBanner(b.id)" class="text-rose-600 font-bold ml-2 hover:underline">{{ locale.t('common.delete') }}</button>
+          <div v-for="b in banners" :key="b.id" class="p-2.5 rounded-lg bg-[#FAF9F7] border border-stone-200/70 flex items-center justify-between gap-2 text-xs">
+            <span class="font-semibold truncate text-zinc-800 min-w-0">{{ b.title }}</span>
+            <button @click="removeBanner(b.id)" class="text-rose-600 font-bold shrink-0 hover:underline">{{ locale.t('common.delete') }}</button>
           </div>
         </div>
       </div>

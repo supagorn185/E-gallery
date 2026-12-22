@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { validationResult } from 'express-validator';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
+import { ARTWORK_SALES_COUNT_SQL } from './artworkController.js';
 
 const SIGNUP_ALLOWED_ROLES = [ROLES.CUSTOMER, ROLES.ARTIST];
 
@@ -258,7 +259,8 @@ export const getPublicProfile = async (req, res, next) => {
 
     if (profile.role === ROLES.ARTIST) {
       const [artRows] = await pool.execute(
-        `SELECT a.*, u.username AS artist_username, u.display_name AS artist_name,
+        `SELECT a.*, ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
+                u.username AS artist_username, u.display_name AS artist_name,
                 u.avatar_url AS artist_avatar, u.is_verified AS artist_verified
          FROM artworks a
          INNER JOIN users u ON u.id = a.artist_id

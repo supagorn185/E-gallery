@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { ARTWORK_SALES_COUNT_SQL } from './artworkController.js';
 
 export const listArtists = async (req, res, next) => {
   try {
@@ -72,7 +73,10 @@ export const getArtistById = async (req, res, next) => {
     }
 
     const [artworks] = await pool.execute(
-      "SELECT * FROM artworks WHERE artist_id = ? AND status = 'published' ORDER BY created_at DESC",
+      `SELECT a.*, ${ARTWORK_SALES_COUNT_SQL} AS sales_count
+       FROM artworks a
+       WHERE a.artist_id = ? AND a.status = 'published'
+       ORDER BY a.created_at DESC`,
       [req.params.id]
     );
     const [rates] = await pool.execute(

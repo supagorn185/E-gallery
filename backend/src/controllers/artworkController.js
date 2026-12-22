@@ -4,6 +4,21 @@ import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { UPLOAD_ROOT } from '../middleware/uploadMiddleware.js';
 
+export const ARTWORK_SALES_COUNT_SQL = `GREATEST(
+  COALESCE(a.sales_count, 0),
+  (SELECT COUNT(*)
+   FROM order_items oi
+   INNER JOIN orders o ON o.id = oi.order_id
+   WHERE oi.artwork_id = a.id
+     AND (
+       o.status IN ('paid', 'completed')
+       OR EXISTS (
+         SELECT 1 FROM transactions t
+         WHERE t.order_id = o.id AND t.type = 'order_payment' AND t.status = 'verified'
+       )
+     ))
+)`;
+
 export const listArtworks = async (req, res, next) => {
   try {
     const { category, search, sort = 'popular', page = 1, limit = 12, artist_id, include_all } = req.query;
@@ -36,7 +51,7 @@ export const listArtworks = async (req, res, next) => {
     }
 
     const sortMap = {
-      popular: 'a.sales_count DESC, a.review_count DESC',
+      popular: 'sales_count DESC, a.review_count DESC',
       newest: 'a.created_at DESC',
       price_asc: 'a.price ASC',
       price_desc: 'a.price DESC',
@@ -48,7 +63,7 @@ export const listArtworks = async (req, res, next) => {
     const [rows] = await pool.query(
       `SELECT a.id, a.artist_id, a.category_id, a.category, a.title, a.description, a.badge,
               a.price, a.stock, a.preview_url, a.license_type, a.rating, a.review_count,
-              (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')) AS sales_count,
+              ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
               a.status, a.created_at,
               u.username AS artist_username, u.display_name AS artist_name,
               u.avatar_url AS artist_avatar, u.is_verified AS artist_verified
@@ -88,7 +103,7 @@ export const getArtworkById = async (req, res, next) => {
     const [rows] = await pool.execute(
       `SELECT a.id, a.artist_id, a.category_id, a.category, a.title, a.description, a.badge,
               a.price, a.stock, a.preview_url, a.license_type, a.rating, a.review_count,
-              (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')) AS sales_count,
+              ${ARTWORK_SALES_COUNT_SQL} AS sales_count,
               a.status, a.created_at,
               u.username AS artist_username, u.display_name AS artist_name,
               u.avatar_url AS artist_avatar, u.is_verified AS artist_verified,

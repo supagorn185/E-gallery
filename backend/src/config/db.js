@@ -67,6 +67,28 @@ export const testConnection = async () => {
     } catch (migErr) {
       console.warn('Stock column check skipped:', migErr.message);
     }
+
+    // Ensure orders with verified payment and artwork sales_count stay synchronized
+    try {
+      await connection.query(`
+        UPDATE orders o
+        INNER JOIN transactions t ON t.order_id = o.id AND t.type = 'order_payment'
+        SET o.status = 'completed'
+        WHERE t.status = 'verified' AND o.status IN ('pending', 'payment_uploaded')
+      `);
+      await connection.query(`
+        UPDATE artworks a
+        SET a.sales_count = GREATEST(
+          COALESCE(a.sales_count, 0),
+          (SELECT COUNT(*)
+           FROM order_items oi
+           INNER JOIN orders o ON o.id = oi.order_id
+           WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed'))
+        )
+      `);
+    } catch (syncErr) {
+      console.warn('Sales sync skipped:', syncErr.message);
+    }
     connection.release();
     console.log('MySQL connected successfully');
   } catch (err) {

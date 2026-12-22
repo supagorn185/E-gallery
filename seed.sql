@@ -6,14 +6,14 @@ SET @pwd = '$2a$10$PkOvBW3jTtPjJgH/IqM2weO856Ewk1aZsV5kpNuiBy/l9EkP8QL.S';
 INSERT INTO `users`
   (`id`, `username`, `email`, `password_hash`, `display_name`, `role`, `bio`, `commission_open`, `max_queue`, `commission_starting_price`, `turnaround_days`, `is_verified`, `total_sales`, `wallet_balance`, `is_active`, `is_banned`)
 VALUES
-  (1, 'admin', 'admin@egallery.test', @pwd, 'E-Gallery Admin', 'admin', 'ผู้ดูแลระบบ E-Gallery', 0, 0, 0.00, 0, 1, 0, 0.00, 1, 0),
-  (2, 'customer1', 'customer@egallery.test', @pwd, 'Nong_Ploy', 'customer', 'นักสะสมงานศิลปะดิจิทัล', 0, 0, 0.00, 0, 1, 0, 0.00, 1, 0),
-  (3, 'mikoto_art', 'mikoto@egallery.test', @pwd, 'Mikoto_Art', 'artist', 'นักวาดภาพอนิเมะสไตล์ละมุน โทนสีม่วง-พาสเทล', 1, 5, 750.00, 5, 1, 12500, 4250.00, 1, 0),
-  (4, 'pixeldream', 'pixeldream@egallery.test', @pwd, 'PixelDream', 'artist', 'สร้างสรรค์ฉากแฟนตาซีและโลกจินตนาการความละเอียดสูง', 1, 4, 1200.00, 10, 1, 7900, 3100.00, 1, 0),
-  (5, 'ryuart', 'ryuart@egallery.test', @pwd, 'RyuArt', 'artist', 'ออกแบบตัวละครอนิเมะโทนเข้ม-คูล และภาพประกอบเกม', 1, 6, 850.00, 7, 1, 10200, 5400.00, 1, 0),
-  (6, 'nekostudio', 'nekostudio@egallery.test', @pwd, 'NekoStudio', 'artist', 'งานภาพสัตว์เลี้ยง Chibi และฉากอบอุ่นสบายตา', 1, 5, 600.00, 4, 0, 6300, 1850.00, 1, 0),
-  (7, 'sakura_art', 'sakura@egallery.test', @pwd, 'Sakura_Art', 'artist', 'ภาพตัวละครอนิเมะแสงละมุนและ Character Sheet', 1, 5, 700.00, 6, 1, 8700, 2900.00, 1, 0)
-ON DUPLICATE KEY UPDATE `display_name` = VALUES(`display_name`);
+  (1, 'admin', 'bbom0903@gmail.com', @pwd, 'E-Gallery Admin', 'admin', 'ผู้ดูแลระบบ E-Gallery', 0, 0, 0.00, 0, 1, 0, 0.00, 1, 0),
+  (2, 'customer1', 'b3064135@gmail.com', @pwd, 'Nong_Ploy', 'customer', 'นักสะสมงานศิลปะดิจิทัล', 0, 0, 0.00, 0, 1, 0, 0.00, 1, 0),
+  (3, 'mikoto_art', 'kam099019@gmail.com', @pwd, 'Mikoto_Art', 'artist', 'นักวาดภาพอนิเมะสไตล์ละมุน โทนสีม่วง-พาสเทล', 1, 5, 750.00, 5, 1, 12500, 4250.00, 1, 0),
+  (4, 'pixeldream', 'sohi3682@gmail.com', @pwd, 'PixelDream', 'artist', 'สร้างสรรค์ฉากแฟนตาซีและโลกจินตนาการความละเอียดสูง', 1, 4, 1200.00, 10, 1, 7900, 3100.00, 1, 0),
+  (5, 'ryuart', 'supagorn377@gmail.com', @pwd, 'RyuArt', 'artist', 'ออกแบบตัวละครอนิเมะโทนเข้ม-คูล และภาพประกอบเกม', 1, 6, 850.00, 7, 1, 10200, 5400.00, 1, 0),
+  (6, 'nekostudio', 'bommbomm223o@gmail.com', @pwd, 'NekoStudio', 'artist', 'งานภาพสัตว์เลี้ยง Chibi และฉากอบอุ่นสบายตา', 1, 5, 600.00, 4, 0, 6300, 1850.00, 1, 0),
+  (7, 'sakura_art', 'doggun2234@gmail.com', @pwd, 'Sakura_Art', 'artist', 'ภาพตัวละครอนิเมะแสงละมุนและ Character Sheet', 1, 5, 700.00, 6, 1, 8700, 2900.00, 1, 0)
+ON DUPLICATE KEY UPDATE `display_name` = VALUES(`display_name`), `email` = VALUES(`email`);
 
 INSERT INTO `categories` (`id`, `slug`, `name`, `name_en`, `sort_order`, `is_active`) VALUES
   (1, 'anime', 'อนิเมะ', 'Anime', 1, 1),

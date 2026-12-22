@@ -89,6 +89,40 @@ export const testConnection = async () => {
     } catch (syncErr) {
       console.warn('Sales sync skipped:', syncErr.message);
     }
+    // Migrate demo @egallery.test addresses to real Gmail accounts (idempotent, one-time)
+    try {
+      const [emailMigRows] = await connection.query(
+        "SELECT setting_value FROM platform_settings WHERE setting_key = 'migration_real_emails_v1' LIMIT 1"
+      );
+      if (emailMigRows.length === 0) {
+        const emailMigrations = [
+          ['admin@egallery.test', 'bbom0903@gmail.com', 'admin'],
+          ['customer@egallery.test', 'b3064135@gmail.com', 'customer1'],
+          ['mikoto@egallery.test', 'kam099019@gmail.com', 'mikoto_art'],
+          ['pixeldream@egallery.test', 'sohi3682@gmail.com', 'pixeldream'],
+          ['ryuart@egallery.test', 'supagorn377@gmail.com', 'ryuart'],
+          ['nekostudio@egallery.test', 'bommbomm223o@gmail.com', 'nekostudio'],
+          ['sakura@egallery.test', 'doggun2234@gmail.com', 'sakura_art'],
+        ];
+        for (const [oldEmail, newEmail, username] of emailMigrations) {
+          const [dup] = await connection.query('SELECT id FROM users WHERE email = ? LIMIT 1', [
+            newEmail,
+          ]);
+          if (dup.length === 0) {
+            await connection.query(
+              'UPDATE users SET email = ? WHERE email = ? OR (username = ? AND email LIKE ?)',
+              [newEmail, oldEmail, username, '%@egallery.test']
+            );
+          }
+        }
+        await connection.query(
+          "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('migration_real_emails_v1', 'done') ON DUPLICATE KEY UPDATE setting_value = 'done'"
+        );
+      }
+    } catch (emailMigErr) {
+      console.warn('Email migration skipped:', emailMigErr.message);
+    }
+
     connection.release();
     console.log('MySQL connected successfully');
   } catch (err) {

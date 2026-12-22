@@ -302,7 +302,7 @@ export const getPaymentConfig = (_req, res) => {
       bank_name: DEFAULT_BANK_NAME,
       bank_account_number: DEFAULT_BANK_ACCOUNT,
       bank_account_name: DEFAULT_BANK_ACCOUNT_NAME,
-      admin_email: process.env.ADMIN_CONTACT_EMAIL || 'admin@egallery.test',
+      admin_email: process.env.ADMIN_CONTACT_EMAIL || 'bbom0903@gmail.com',
       admin_phone: DEFAULT_PROMPTPAY_NUMBER,
       gateway_enabled: hasOmiseKeys(),
     },

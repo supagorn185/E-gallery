@@ -23,7 +23,7 @@ const paymentConfig = ref({
   bank_name: 'ธนาคารกสิกรไทย',
   bank_account_number: '201366237',
   bank_account_name: 'นาย ศุภกร ศุภลา',
-  admin_email: 'admin@egallery.test',
+  admin_email: 'bbom0903@gmail.com',
   admin_phone: '0823247377',
 });
 

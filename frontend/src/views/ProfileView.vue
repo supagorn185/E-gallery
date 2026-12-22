@@ -4,6 +4,7 @@ import api from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
 import ArtworkCard from '@/components/ArtworkCard.vue';
+import PasswordInput from '@/components/PasswordInput.vue';
 import { formatCompactCount } from '@/data/mockShowcase';
 
 const auth = useAuthStore();
@@ -267,16 +268,16 @@ const handleChangePassword = async () => {
       <form @submit.prevent="handleChangePassword" class="space-y-3.5">
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('profile.currentPw') }}</label>
-          <input v-model="pwdForm.current_password" type="password" required class="field-input" />
+          <PasswordInput v-model="pwdForm.current_password" required />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('profile.newPw') }}</label>
-            <input v-model="pwdForm.new_password" type="password" minlength="6" required class="field-input" />
+            <PasswordInput v-model="pwdForm.new_password" minlength="6" required />
           </div>
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('profile.confirmPw') }}</label>
-            <input v-model="pwdForm.confirm_password" type="password" minlength="6" required class="field-input" />
+            <PasswordInput v-model="pwdForm.confirm_password" minlength="6" required />
           </div>
         </div>
         <button type="submit" :disabled="changingPwd" class="btn-primary px-6 py-2.5">

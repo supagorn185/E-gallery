@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router';
 import api from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
+import PasswordInput from '@/components/PasswordInput.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -147,12 +148,10 @@ const handleResetPassword = async () => {
               {{ locale.t('auth.forgotLink') }}
             </button>
           </div>
-          <input
+          <PasswordInput
             v-model="password"
-            type="password"
             required
             placeholder="••••••••"
-            class="field-input"
           />
         </div>
 
@@ -232,25 +231,21 @@ const handleResetPassword = async () => {
 
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1.5">{{ locale.t('auth.newPasswordLabel') }}</label>
-          <input
+          <PasswordInput
             v-model="newPassword"
-            type="password"
             minlength="6"
             required
             placeholder="••••••••"
-            class="field-input"
           />
         </div>
 
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1.5">{{ locale.t('auth.confirmNewPasswordLabel') }}</label>
-          <input
+          <PasswordInput
             v-model="confirmPassword"
-            type="password"
             minlength="6"
             required
             placeholder="••••••••"
-            class="field-input"
           />
         </div>
 

@@ -3,6 +3,7 @@ import { reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
+import PasswordInput from '@/components/PasswordInput.vue';
 
 const router = useRouter();
 const auth = useAuthStore();
@@ -91,7 +92,7 @@ const handleSubmit = async () => {
 
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('auth.passwordMin') }}</label>
-          <input v-model="form.password" type="password" minlength="6" required placeholder="••••••••" class="field-input" />
+          <PasswordInput v-model="form.password" minlength="6" required placeholder="••••••••" />
         </div>
 
         <button type="submit" :disabled="auth.loading" class="btn-primary w-full py-3">

@@ -1,6 +1,15 @@
 import { Router } from 'express';
 import { body } from 'express-validator';
-import { register, login, getMe, updateProfile, changePassword, getPublicProfile } from '../controllers/authController.js';
+import {
+  register,
+  login,
+  getMe,
+  updateProfile,
+  changePassword,
+  forgotPassword,
+  resetPassword,
+  getPublicProfile,
+} from '../controllers/authController.js';
 import { authenticate, authorizeRoles, ROLES } from '../middleware/authMiddleware.js';
 import { uploadAvatar } from '../middleware/uploadMiddleware.js';
 
@@ -26,6 +35,8 @@ const loginValidation = [
 
 router.post('/register', registerValidation, register);
 router.post('/login', loginValidation, login);
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password', resetPassword);
 router.get('/users/:id', getPublicProfile);
 router.get('/me', authenticate, getMe);
 router.put('/profile', authenticate, uploadAvatar, updateProfile);

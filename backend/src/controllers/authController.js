@@ -1,4 +1,5 @@
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { validationResult } from 'express-validator';
 import pool from '../config/db.js';
@@ -221,6 +222,192 @@ export const changePassword = async (req, res, next) => {
     const newHash = await bcrypt.hash(new_password, 12);
     await pool.execute('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, req.user.id]);
     res.json({ success: true, message: 'เปลี่ยนรหัสผ่านเรียบร้อยแล้ว' });
+  } catch (err) {
+    next(err);
+  }
+};
+
+const ensurePasswordResetsTable = async () => {
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS password_resets (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      user_id BIGINT UNSIGNED NOT NULL,
+      email VARCHAR(255) NOT NULL,
+      otp_hash VARCHAR(255) NOT NULL,
+      attempts INT UNSIGNED NOT NULL DEFAULT 0,
+      expires_at DATETIME NOT NULL,
+      used_at DATETIME DEFAULT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      KEY idx_password_resets_email (email),
+      KEY idx_password_resets_user (user_id)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+};
+
+export const forgotPassword = async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const username = String(req.body?.username || '').trim();
+
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ success: false, message: 'กรุณากรอกอีเมลให้ถูกต้อง' });
+    }
+
+    await ensurePasswordResetsTable();
+
+    const [rows] = await pool.execute(
+      'SELECT id, username, email, display_name, is_active, is_banned FROM users WHERE email = ? LIMIT 1',
+      [email]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'ไม่พบบัญชีผู้ใช้ที่ใช้อีเมลนี้' });
+    }
+
+    const user = rows[0];
+    if (!user.is_active || user.is_banned) {
+      return res.status(403).json({ success: false, message: 'บัญชีนี้ถูกระงับการใช้งาน ไม่สามารถรีเซ็ตรหัสผ่านได้' });
+    }
+
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    if (!resendKey) {
+      if (!username) {
+        return res.status(400).json({
+          success: false,
+          message: 'กรุณากรอก Username ของบัญชีเพื่อยืนยันตัวตนก่อนรับรหัส OTP',
+        });
+      }
+      if (username.toLowerCase() !== String(user.username || '').toLowerCase()) {
+        return res.status(400).json({
+          success: false,
+          message: 'อีเมลหรือ Username ไม่ตรงกับข้อมูลในระบบ',
+        });
+      }
+    }
+
+    const otp = String(crypto.randomInt(100000, 1000000));
+    const otpHash = await bcrypt.hash(otp, 10);
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await pool.execute(
+      'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
+      [user.id]
+    );
+    await pool.execute(
+      'INSERT INTO password_resets (user_id, email, otp_hash, expires_at) VALUES (?, ?, ?, ?)',
+      [user.id, user.email, otpHash, expiresAt]
+    );
+
+    if (resendKey) {
+      const fromEmail = process.env.MAIL_FROM || 'E-gallery <onboarding@resend.dev>';
+      const emailRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromEmail,
+          to: [user.email],
+          subject: 'รหัส OTP สำหรับตั้งรหัสผ่านใหม่ - E-gallery',
+          html: `<p>สวัสดีคุณ ${user.display_name || user.username}</p><p>รหัส OTP สำหรับตั้งรหัสผ่านใหม่ของคุณคือ: <strong style="font-size:20px;letter-spacing:2px">${otp}</strong></p><p>รหัสนี้มีอายุ 15 นาที หากคุณไม่ได้เป็นผู้ร้องขอ กรุณาเพิกเฉยอีเมลนี้</p>`,
+        }),
+      });
+      if (!emailRes.ok) {
+        return res.status(502).json({
+          success: false,
+          message: 'ส่งอีเมล OTP ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+        });
+      }
+      return res.json({
+        success: true,
+        delivery: 'email',
+        expires_in_minutes: 15,
+        message: 'ส่งรหัส OTP ไปยังอีเมลของคุณเรียบร้อยแล้ว (มีอายุ 15 นาที)',
+      });
+    }
+
+    return res.json({
+      success: true,
+      delivery: 'screen',
+      otp_preview: otp,
+      expires_in_minutes: 15,
+      message: 'สร้างรหัส OTP ยืนยันตัวตนเรียบร้อยแล้ว (มีอายุ 15 นาที)',
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const resetPassword = async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const otp = String(req.body?.otp || '').trim();
+    const newPassword = String(req.body?.new_password || '');
+
+    if (!email || !otp || !newPassword) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรุณากรอกอีเมล รหัส OTP และรหัสผ่านใหม่ให้ครบถ้วน',
+      });
+    }
+    if (newPassword.length < 6) {
+      return res.status(400).json({
+        success: false,
+        message: 'รหัสผ่านใหม่ต้องมีอย่างน้อย 6 ตัวอักษร',
+      });
+    }
+
+    await ensurePasswordResetsTable();
+
+    const [resetRows] = await pool.execute(
+      `SELECT * FROM password_resets
+       WHERE email = ? AND used_at IS NULL
+       ORDER BY id DESC
+       LIMIT 1`,
+      [email]
+    );
+
+    if (resetRows.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'ไม่พบคำขอรีเซ็ตรหัสผ่าน กรุณาขอรหัส OTP ใหม่อีกครั้ง',
+      });
+    }
+
+    const resetRec = resetRows[0];
+    if (new Date(resetRec.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({
+        success: false,
+        message: 'รหัส OTP หมดอายุแล้ว กรุณาขอรหัสใหม่อีกครั้ง',
+      });
+    }
+    if (Number(resetRec.attempts || 0) >= 5) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรอกรหัส OTP ผิดเกินจำนวนครั้งที่กำหนด กรุณาขอรหัสใหม่',
+      });
+    }
+
+    const otpValid = await bcrypt.compare(otp, resetRec.otp_hash);
+    if (!otpValid) {
+      await pool.execute('UPDATE password_resets SET attempts = attempts + 1 WHERE id = ?', [
+        resetRec.id,
+      ]);
+      return res.status(400).json({
+        success: false,
+        message: 'รหัส OTP ไม่ถูกต้อง',
+      });
+    }
+
+    const newHash = await bcrypt.hash(newPassword, 12);
+    await pool.execute('UPDATE users SET password_hash = ? WHERE id = ?', [newHash, resetRec.user_id]);
+    await pool.execute('UPDATE password_resets SET used_at = NOW() WHERE id = ?', [resetRec.id]);
+
+    return res.json({
+      success: true,
+      message: 'ตั้งรหัสผ่านใหม่เรียบร้อยแล้ว สามารถเข้าสู่ระบบด้วยรหัสผ่านใหม่ได้ทันที',
+    });
   } catch (err) {
     next(err);
   }

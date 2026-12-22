@@ -67,7 +67,7 @@ CREATE TABLE `artworks` (
   `description` TEXT DEFAULT NULL,
   `badge` ENUM('none', 'popular', 'new', 'featured') NOT NULL DEFAULT 'none',
   `price` DECIMAL(10, 2) NOT NULL DEFAULT 0.00,
-  `stock` INT DEFAULT NULL,
+  `stock` INT DEFAULT 1,
   `preview_url` VARCHAR(500) NOT NULL,
   `file_url` VARCHAR(500) NOT NULL,
   `license_type` ENUM('personal', 'commercial') NOT NULL DEFAULT 'personal',

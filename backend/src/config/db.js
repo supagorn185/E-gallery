@@ -33,11 +33,36 @@ export const testConnection = async () => {
   try {
     const connection = await pool.getConnection();
     await connection.ping();
-    // Ensure artworks.stock column exists (NULL = unlimited, 0 = sold out, > 0 = limited qty)
+    // Ensure artworks.stock column exists (default 1 = unique artwork; 0 = sold out after purchase)
     try {
       const [cols] = await connection.query("SHOW COLUMNS FROM artworks LIKE 'stock'");
       if (cols.length === 0) {
-        await connection.query('ALTER TABLE artworks ADD COLUMN stock INT NULL DEFAULT NULL AFTER price');
+        await connection.query('ALTER TABLE artworks ADD COLUMN stock INT NULL DEFAULT 1 AFTER price');
+      } else {
+        await connection.query('ALTER TABLE artworks MODIFY COLUMN stock INT NULL DEFAULT 1');
+      }
+
+      const [migRows] = await connection.query(
+        "SELECT setting_value FROM platform_settings WHERE setting_key = 'migration_artwork_stock_v1' LIMIT 1"
+      );
+      if (migRows.length === 0) {
+        await connection.query(`
+          UPDATE artworks a
+          SET a.stock = CASE
+            WHEN EXISTS (
+              SELECT 1
+              FROM order_items oi
+              INNER JOIN orders o ON o.id = oi.order_id
+              WHERE oi.artwork_id = a.id
+                AND o.status IN ('pending', 'payment_uploaded', 'paid', 'completed')
+            ) THEN 0
+            ELSE 1
+          END
+          WHERE a.stock IS NULL
+        `);
+        await connection.query(
+          "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('migration_artwork_stock_v1', 'done') ON DUPLICATE KEY UPDATE setting_value = 'done'"
+        );
       }
     } catch (migErr) {
       console.warn('Stock column check skipped:', migErr.message);

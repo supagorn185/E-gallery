@@ -118,13 +118,13 @@ export const createArtwork = async (req, res, next) => {
       category = 'anime',
       badge = 'new',
       price,
-      stock = null,
+      stock = 1,
       license_type = 'personal',
       status = 'published',
     } = req.body;
 
     const parsedStock =
-      stock === '' || stock === null || stock === undefined ? null : Math.max(0, Math.floor(Number(stock)));
+      stock === '' || stock === null || stock === undefined ? 1 : Math.max(0, Math.floor(Number(stock)));
 
     const previewFile = req.files?.preview?.[0];
     const highResFile = req.files?.artwork_file?.[0];
@@ -160,7 +160,7 @@ export const createArtwork = async (req, res, next) => {
         description,
         badge,
         Number(price),
-        Number.isFinite(parsedStock) ? parsedStock : null,
+        Number.isFinite(parsedStock) ? parsedStock : 1,
         preview_url,
         file_url,
         license_type,

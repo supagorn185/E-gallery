@@ -94,6 +94,18 @@ const checkout = async () => {
   }
 };
 
+const cancelPendingOrder = async (orderId) => {
+  message.value = '';
+  errorMsg.value = '';
+  try {
+    await api.post(`/orders/${orderId}/cancel`);
+    message.value = locale.t('cart.cancelOrderSuccess');
+    await loadData();
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || locale.t('cart.cancelOrderErr');
+  }
+};
+
 const downloadArtwork = async (artworkId, title) => {
   try {
     const response = await api.get(`/artworks/${artworkId}/download`, { responseType: 'blob' });
@@ -278,6 +290,13 @@ onMounted(loadData);
             >
               {{ ord.transaction?.slip_url ? locale.t('cart.goPaymentOrReupload') : locale.t('cart.goPayment') }}
             </router-link>
+            <button
+              v-if="ord.status === 'pending'"
+              @click="cancelPendingOrder(ord.id)"
+              class="btn-secondary py-1.5 px-3 text-xs text-rose-700 border-rose-200 hover:bg-rose-50"
+            >
+              {{ locale.t('cart.cancelOrderBtn') }}
+            </button>
           </div>
         </div>
       </div>

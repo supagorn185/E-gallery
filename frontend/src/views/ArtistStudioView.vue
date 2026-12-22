@@ -20,7 +20,7 @@ const artForm = reactive({
   title: '',
   category: 'anime',
   price: 750,
-  stock: '',
+  stock: 1,
   license_type: 'personal',
   badge: 'new',
   description: '',
@@ -79,7 +79,7 @@ const resetArtForm = () => {
   artForm.title = '';
   artForm.category = 'anime';
   artForm.price = 750;
-  artForm.stock = '';
+  artForm.stock = 1;
   artForm.license_type = 'personal';
   artForm.badge = 'new';
   artForm.description = '';
@@ -95,7 +95,7 @@ const saveArtwork = async () => {
     fd.append('title', artForm.title);
     fd.append('category', artForm.category);
     fd.append('price', artForm.price);
-    fd.append('stock', artForm.stock === '' || artForm.stock === null ? '' : String(artForm.stock));
+    fd.append('stock', artForm.stock === '' || artForm.stock === null ? '1' : String(artForm.stock));
     fd.append('license_type', artForm.license_type);
     fd.append('badge', artForm.badge);
     fd.append('description', artForm.description);
@@ -139,7 +139,7 @@ const toggleArtworkStock = async (art) => {
   errorMsg.value = '';
   try {
     const isCurrentlySoldOut = art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0;
-    const nextStock = isCurrentlySoldOut ? '' : '0';
+    const nextStock = isCurrentlySoldOut ? '1' : '0';
     await api.put(`/artworks/${art.id}`, { stock: nextStock });
     message.value = isCurrentlySoldOut ? locale.t('studio.msgRestocked') : locale.t('studio.msgMarkedSoldOut');
     await loadAll();

@@ -93,7 +93,7 @@ const moderateArtwork = async (id, status) => {
 
 const toggleAdminArtworkStock = async (a) => {
   const isSoldOut = a.stock !== null && a.stock !== undefined && Number(a.stock) <= 0;
-  await api.put(`/artworks/${a.id}`, { stock: isSoldOut ? '' : '0' });
+  await api.put(`/artworks/${a.id}`, { stock: isSoldOut ? '1' : '0' });
   await loadAdminData();
 };
 

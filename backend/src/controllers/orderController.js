@@ -221,3 +221,52 @@ export const uploadOrderSlip = async (req, res, next) => {
     next(err);
   }
 };
+
+export const cancelOrder = async (req, res, next) => {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+
+    const [orders] = await conn.execute('SELECT * FROM orders WHERE id = ? LIMIT 1 FOR UPDATE', [
+      req.params.id,
+    ]);
+    if (orders.length === 0) {
+      await conn.rollback();
+      return res.status(404).json({ success: false, message: 'ไม่พบคำสั่งซื้อ' });
+    }
+
+    const order = orders[0];
+    if (order.customer_id !== req.user.id && req.user.role !== ROLES.ADMIN) {
+      await conn.rollback();
+      return res.status(403).json({ success: false, message: 'ไม่มีสิทธิ์ยกเลิกคำสั่งซื้อนี้' });
+    }
+    if (order.status !== 'pending') {
+      await conn.rollback();
+      return res.status(400).json({ success: false, message: 'ยกเลิกได้เฉพาะคำสั่งซื้อที่รอชำระเงินเท่านั้น' });
+    }
+
+    await conn.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", [order.id]);
+    await conn.execute(
+      "UPDATE transactions SET status = 'rejected', note = 'ลูกค้ายกเลิกคำสั่งซื้อ' WHERE order_id = ? AND type = 'order_payment'",
+      [order.id]
+    );
+
+    const [orderItems] = await conn.execute('SELECT artwork_id FROM order_items WHERE order_id = ?', [
+      order.id,
+    ]);
+    for (const item of orderItems) {
+      await conn.execute(
+        'UPDATE artworks SET stock = stock + 1 WHERE id = ? AND stock IS NOT NULL',
+        [item.artwork_id]
+      );
+    }
+
+    await conn.commit();
+    res.json({ success: true, message: 'ยกเลิกคำสั่งซื้อและคืนสิทธิ์สินค้าเรียบร้อยแล้ว' });
+  } catch (err) {
+    await conn.rollback();
+    next(err);
+  } finally {
+    conn.release();
+  }
+};

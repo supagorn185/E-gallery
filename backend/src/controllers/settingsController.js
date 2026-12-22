@@ -8,18 +8,10 @@ export const getPlatformFeeRate = async () => {
   return Number.isFinite(parsed) && parsed >= 0 && parsed < 1 ? parsed : 0.05;
 };
 
-export const getShowAdminInArtists = async () => {
-  const [rows] = await pool.execute(
-    "SELECT setting_value FROM platform_settings WHERE setting_key = 'show_admin_in_artists' LIMIT 1"
-  );
-  return rows[0]?.setting_value !== 'false';
-};
-
 export const getPublicSettings = async (_req, res, next) => {
   try {
     const [settingsRows] = await pool.query('SELECT setting_key, setting_value FROM platform_settings');
     const settings = Object.fromEntries(settingsRows.map((r) => [r.setting_key, r.setting_value]));
-    const showAdminInArtists = settings.show_admin_in_artists !== 'false';
 
     const [categories] = await pool.query(
       'SELECT id, slug, name, name_en, sort_order FROM categories WHERE is_active = 1 ORDER BY sort_order ASC, id ASC'
@@ -31,9 +23,7 @@ export const getPublicSettings = async (_req, res, next) => {
 
     const [[artRow]] = await pool.query("SELECT COUNT(*) AS total FROM artworks WHERE status = 'published'");
     const [[artistRow]] = await pool.query(
-      `SELECT COUNT(*) AS total FROM users WHERE ${
-        showAdminInArtists ? "role IN ('artist', 'admin')" : "role = 'artist'"
-      } AND is_active = 1 AND is_banned = 0`
+      "SELECT COUNT(*) AS total FROM users WHERE (role = 'artist' OR (role = 'admin' AND commission_open = 1)) AND is_active = 1 AND is_banned = 0"
     );
     const [[completedRow]] = await pool.query(
       `SELECT (
@@ -50,7 +40,6 @@ export const getPublicSettings = async (_req, res, next) => {
       data: {
         fee_rate: Number(settings.platform_fee_rate ?? 0.05),
         terms_of_service: settings.terms_of_service || '',
-        show_admin_in_artists: showAdminInArtists,
         categories,
         banners,
         stats: {

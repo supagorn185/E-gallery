@@ -314,9 +314,21 @@ const handleNewsletter = async () => {
                 <div class="min-w-0">
                   <div class="flex items-center gap-1">
                     <p class="text-sm font-bold text-zinc-900 truncate">{{ artist.display_name }}</p>
-                    <svg v-if="artist.is_verified" class="w-3.5 h-3.5 text-sky-600 shrink-0" viewBox="0 0 20 20" fill="currentColor">
+                    <svg
+                      v-if="artist.is_verified || artist.role === 'admin'"
+                      class="w-3.5 h-3.5 shrink-0"
+                      :class="artist.role === 'admin' ? 'text-amber-500' : 'text-sky-600'"
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                    >
                       <path fill-rule="evenodd" d="M10 18a8 8 0 1 0 0-16 8 8 0 0 0 0 16Zm3.857-9.809a.75.75 0 0 0-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 1 0-1.06 1.061l2.5 2.5a.75.75 0 0 0 1.137-.089l4-5.5Z" clip-rule="evenodd" />
                     </svg>
+                    <span
+                      v-if="artist.role === 'admin'"
+                      class="shrink-0 text-[9px] px-1 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-300 font-bold uppercase"
+                    >
+                      Admin
+                    </span>
                   </div>
                   <p class="text-[11px] text-zinc-500">
                     {{ locale.t('card.sold') }} {{ formatCompactCount(artist.total_sales || 0) }} · {{ locale.t('home.startingAt', { price: Number(artist.commission_starting_price || 500).toLocaleString() }) }}

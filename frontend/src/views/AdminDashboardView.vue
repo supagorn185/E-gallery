@@ -21,7 +21,7 @@ const errorMsg = ref('');
 const catForm = reactive({ editingId: null, slug: '', name: '', name_en: '', sort_order: 0 });
 const bannerForm = reactive({ title: '', subtitle: '', link_url: '/marketplace' });
 const bannerFile = ref(null);
-const settingsForm = reactive({ platform_fee_rate: '0.05', terms_of_service: '', show_admin_in_artists: true });
+const settingsForm = reactive({ platform_fee_rate: '0.05', terms_of_service: '' });
 
 const pendingTxCount = computed(() => transactions.value.filter((t) => t.status === 'pending').length);
 const pendingWithdrawalsCount = computed(() => withdrawals.value.filter((w) => w.status === 'pending').length);
@@ -66,7 +66,6 @@ const loadAdminData = async () => {
     banners.value = bannerRes.data.data || [];
     settingsForm.platform_fee_rate = setRes.data.data?.platform_fee_rate ?? '0.05';
     settingsForm.terms_of_service = setRes.data.data?.terms_of_service ?? '';
-    settingsForm.show_admin_in_artists = setRes.data.data?.show_admin_in_artists !== 'false';
   } catch (err) {
     errorMsg.value = err.response?.data?.message || locale.t('admin.errLoad');
   }
@@ -545,10 +544,6 @@ onMounted(loadAdminData);
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('admin.termsLabel') }}</label>
             <textarea v-model="settingsForm.terms_of_service" rows="4" class="field-input text-xs"></textarea>
           </div>
-          <label class="flex items-center gap-2.5 text-xs font-bold text-zinc-800 cursor-pointer py-1">
-            <input v-model="settingsForm.show_admin_in_artists" type="checkbox" class="w-4 h-4 accent-violet-700" />
-            <span>{{ locale.t('admin.showAdminInArtistsLabel') }}</span>
-          </label>
           <button type="submit" class="btn-primary w-full py-2.5 text-xs">{{ locale.t('admin.saveSettingsBtn') }}</button>
         </form>
 

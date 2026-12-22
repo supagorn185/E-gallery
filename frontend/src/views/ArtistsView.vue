@@ -3,15 +3,11 @@ import { ref, computed, onMounted } from 'vue';
 import api from '@/api/client';
 import { FALLBACK_ARTISTS, formatCompactCount } from '@/data/mockShowcase';
 import { useLocaleStore } from '@/stores/locale';
-import { useAuthStore } from '@/stores/auth';
 
 const locale = useLocaleStore();
-const auth = useAuthStore();
 const artists = ref(FALLBACK_ARTISTS);
 const searchText = ref('');
 const openOnly = ref(false);
-const showAdminInArtists = ref(true);
-const togglingAdmin = ref(false);
 
 const filteredArtists = computed(() => {
   const q = searchText.value.trim().toLowerCase();
@@ -27,32 +23,14 @@ const filteredArtists = computed(() => {
   });
 });
 
-const fetchArtists = async () => {
+onMounted(async () => {
   try {
     const { data } = await api.get('/artists?limit=30');
-    if (data.data) artists.value = data.data;
-    if (data.meta?.show_admin_in_artists !== undefined) {
-      showAdminInArtists.value = Boolean(data.meta.show_admin_in_artists);
-    }
+    if (data.data?.length) artists.value = data.data;
   } catch {
     // fallback
   }
-};
-
-const toggleAdminVisibility = async () => {
-  if (auth.role !== 'admin' || togglingAdmin.value) return;
-  togglingAdmin.value = true;
-  try {
-    const nextVal = !showAdminInArtists.value;
-    await api.put('/admin/settings', { show_admin_in_artists: nextVal });
-    showAdminInArtists.value = nextVal;
-    await fetchArtists();
-  } finally {
-    togglingAdmin.value = false;
-  }
-};
-
-onMounted(fetchArtists);
+});
 </script>
 
 <template>
@@ -80,20 +58,6 @@ onMounted(fetchArtists);
           "
         >
           {{ locale.t('artists.openOnly') }}
-        </button>
-        <button
-          v-if="auth.role === 'admin'"
-          type="button"
-          :disabled="togglingAdmin"
-          @click="toggleAdminVisibility"
-          class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap disabled:opacity-60"
-          :class="
-            showAdminInArtists
-              ? 'bg-amber-500 text-white border-amber-500 shadow-sm'
-              : 'bg-white text-zinc-700 border-stone-200 hover:border-amber-300'
-          "
-        >
-          {{ showAdminInArtists ? locale.t('artists.toggleAdminOn') : locale.t('artists.toggleAdminOff') }}
         </button>
         <router-link to="/commissions" class="btn-primary text-xs w-full sm:w-auto whitespace-nowrap">
           {{ locale.t('artists.goCommission') }}

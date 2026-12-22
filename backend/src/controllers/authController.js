@@ -5,6 +5,7 @@ import { validationResult } from 'express-validator';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { ARTWORK_SALES_COUNT_SQL } from './artworkController.js';
+import { sendPasswordResetOtpEmail } from '../utils/mailer.js';
 
 const SIGNUP_ALLOWED_ROLES = [ROLES.CUSTOMER, ROLES.ARTIST];
 
@@ -247,7 +248,6 @@ const ensurePasswordResetsTable = async () => {
 export const forgotPassword = async (req, res, next) => {
   try {
     const email = String(req.body?.email || '').trim().toLowerCase();
-    const username = String(req.body?.username || '').trim();
 
     if (!email || !email.includes('@')) {
       return res.status(400).json({ success: false, message: 'กรุณากรอกอีเมลให้ถูกต้อง' });
@@ -269,22 +269,6 @@ export const forgotPassword = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'บัญชีนี้ถูกระงับการใช้งาน ไม่สามารถรีเซ็ตรหัสผ่านได้' });
     }
 
-    const resendKey = process.env.RESEND_API_KEY?.trim();
-    if (!resendKey) {
-      if (!username) {
-        return res.status(400).json({
-          success: false,
-          message: 'กรุณากรอก Username ของบัญชีเพื่อยืนยันตัวตนก่อนรับรหัส OTP',
-        });
-      }
-      if (username.toLowerCase() !== String(user.username || '').toLowerCase()) {
-        return res.status(400).json({
-          success: false,
-          message: 'อีเมลหรือ Username ไม่ตรงกับข้อมูลในระบบ',
-        });
-      }
-    }
-
     const otp = String(crypto.randomInt(100000, 1000000));
     const otpHash = await bcrypt.hash(otp, 10);
     const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
@@ -293,46 +277,37 @@ export const forgotPassword = async (req, res, next) => {
       'UPDATE password_resets SET used_at = NOW() WHERE user_id = ? AND used_at IS NULL',
       [user.id]
     );
-    await pool.execute(
+    const [insertRes] = await pool.execute(
       'INSERT INTO password_resets (user_id, email, otp_hash, expires_at) VALUES (?, ?, ?, ?)',
       [user.id, user.email, otpHash, expiresAt]
     );
 
-    if (resendKey) {
-      const fromEmail = process.env.MAIL_FROM || 'E-gallery <onboarding@resend.dev>';
-      const emailRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${resendKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromEmail,
-          to: [user.email],
-          subject: 'รหัส OTP สำหรับตั้งรหัสผ่านใหม่ - E-gallery',
-          html: `<p>สวัสดีคุณ ${user.display_name || user.username}</p><p>รหัส OTP สำหรับตั้งรหัสผ่านใหม่ของคุณคือ: <strong style="font-size:20px;letter-spacing:2px">${otp}</strong></p><p>รหัสนี้มีอายุ 15 นาที หากคุณไม่ได้เป็นผู้ร้องขอ กรุณาเพิกเฉยอีเมลนี้</p>`,
-        }),
+    try {
+      await sendPasswordResetOtpEmail({
+        to: user.email,
+        displayName: user.display_name || user.username,
+        otp,
       });
-      if (!emailRes.ok) {
-        return res.status(502).json({
+    } catch (mailErr) {
+      await pool.execute('DELETE FROM password_resets WHERE id = ?', [insertRes.insertId]);
+      console.error('Forgot password email send failed:', mailErr.message);
+      if (mailErr.code === 'MAIL_NOT_CONFIGURED') {
+        return res.status(503).json({
           success: false,
-          message: 'ส่งอีเมล OTP ไม่สำเร็จ กรุณาลองใหม่อีกครั้ง',
+          message: 'ระบบยังไม่ได้ตั้งค่ารหัสผ่านสำหรับส่งอีเมล (GMAIL_APP_PASSWORD) บนเซิร์ฟเวอร์ Render กรุณาตั้งค่าใน Render Environment ก่อนใช้งาน',
         });
       }
-      return res.json({
-        success: true,
-        delivery: 'email',
-        expires_in_minutes: 15,
-        message: 'ส่งรหัส OTP ไปยังอีเมลของคุณเรียบร้อยแล้ว (มีอายุ 15 นาที)',
+      return res.status(502).json({
+        success: false,
+        message: 'ไม่สามารถส่งรหัส OTP ไปยังอีเมลได้ในขณะนี้ กรุณาตรวจสอบการตั้งค่าอีเมลหรือลองใหม่อีกครั้ง',
       });
     }
 
     return res.json({
       success: true,
-      delivery: 'screen',
-      otp_preview: otp,
+      delivery: 'email',
       expires_in_minutes: 15,
-      message: 'สร้างรหัส OTP ยืนยันตัวตนเรียบร้อยแล้ว (มีอายุ 15 นาที)',
+      message: `ส่งรหัส OTP ไปยังอีเมล ${user.email} เรียบร้อยแล้ว กรุณาตรวจสอบกล่องจดหมาย (หรือโฟลเดอร์จดหมายขยะ)`,
     });
   } catch (err) {
     next(err);

@@ -16,10 +16,7 @@ const password = ref('');
 const errorMsg = ref('');
 const successMsg = ref('');
 
-const resetUsername = ref('');
 const resetOtp = ref('');
-const otpPreview = ref('');
-const deliveryType = ref('screen');
 const newPassword = ref('');
 const confirmPassword = ref('');
 const resetLoading = ref(false);
@@ -39,7 +36,6 @@ const openForgotMode = () => {
   errorMsg.value = '';
   successMsg.value = '';
   resetOtp.value = '';
-  otpPreview.value = '';
   newPassword.value = '';
   confirmPassword.value = '';
   mode.value = 'forgot-request';
@@ -47,7 +43,6 @@ const openForgotMode = () => {
 
 const backToLogin = () => {
   errorMsg.value = '';
-  otpPreview.value = '';
   mode.value = 'login';
 };
 
@@ -58,13 +53,7 @@ const requestOtp = async () => {
   try {
     const { data } = await api.post('/auth/forgot-password', {
       email: email.value,
-      username: resetUsername.value,
     });
-    deliveryType.value = data.delivery || 'screen';
-    otpPreview.value = data.otp_preview || '';
-    if (data.otp_preview) {
-      resetOtp.value = data.otp_preview;
-    }
     successMsg.value = data.message || locale.t('auth.otpSentMsg');
     mode.value = 'forgot-reset';
   } catch (err) {
@@ -90,10 +79,8 @@ const handleResetPassword = async () => {
     });
     password.value = '';
     resetOtp.value = '';
-    otpPreview.value = '';
     newPassword.value = '';
     confirmPassword.value = '';
-    resetUsername.value = '';
     mode.value = 'login';
     successMsg.value = data.message || locale.t('auth.resetSuccessMsg');
   } catch (err) {
@@ -164,7 +151,7 @@ const handleResetPassword = async () => {
         </button>
       </form>
 
-      <!-- Mode 2: Request OTP for Password Reset -->
+      <!-- Mode 2: Request OTP for Password Reset (Email only) -->
       <form v-else-if="mode === 'forgot-request'" @submit.prevent="requestOtp" class="space-y-4">
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1.5">{{ locale.t('auth.email') }}</label>
@@ -175,18 +162,7 @@ const handleResetPassword = async () => {
             placeholder="name@example.com"
             class="field-input"
           />
-        </div>
-
-        <div>
-          <label class="block text-xs font-bold text-zinc-700 mb-1.5">{{ locale.t('auth.usernameVerifyLabel') }}</label>
-          <input
-            v-model="resetUsername"
-            type="text"
-            required
-            :placeholder="locale.t('auth.usernameVerifyPlaceholder')"
-            class="field-input"
-          />
-          <p class="text-[11px] text-zinc-500 mt-1">{{ locale.t('auth.usernameVerifyHint') }}</p>
+          <p class="text-[11px] text-zinc-500 mt-1">{{ locale.t('auth.emailResetHint') }}</p>
         </div>
 
         <button
@@ -206,16 +182,8 @@ const handleResetPassword = async () => {
         </button>
       </form>
 
-      <!-- Mode 3: Enter OTP & Set New Password -->
+      <!-- Mode 3: Enter OTP from Email & Set New Password -->
       <form v-else @submit.prevent="handleResetPassword" class="space-y-4">
-        <div
-          v-if="otpPreview"
-          class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1"
-        >
-          <p class="font-bold">{{ locale.t('auth.otpPreviewTitle') }}</p>
-          <p class="font-mono text-lg font-extrabold tracking-widest text-amber-800">{{ otpPreview }}</p>
-        </div>
-
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1.5">{{ locale.t('auth.otpCodeLabel') }}</label>
           <input

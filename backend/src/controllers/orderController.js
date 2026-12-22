@@ -78,9 +78,10 @@ export const createOrder = async (req, res, next) => {
 
     const placeholders = uniqueIds.map(() => '?').join(',');
     const [artworks] = await conn.query(
-      `SELECT id, artist_id, title, price
+      `SELECT id, artist_id, title, price, status, stock
        FROM artworks
-       WHERE id IN (${placeholders}) AND status = 'published'`,
+       WHERE id IN (${placeholders})
+       FOR UPDATE`,
       uniqueIds
     );
 
@@ -88,7 +89,25 @@ export const createOrder = async (req, res, next) => {
       await conn.rollback();
       return res.status(400).json({
         success: false,
-        message: 'มีผลงานบางรายการไม่พร้อมจำหน่าย',
+        message: 'ไม่พบผลงานบางรายการในระบบ',
+      });
+    }
+
+    const unavailable = artworks.find((a) => a.status !== 'published');
+    if (unavailable) {
+      await conn.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `ผลงาน "${unavailable.title}" ไม่พร้อมจำหน่ายหรือถูกระงับแล้ว`,
+      });
+    }
+
+    const outOfStock = artworks.find((a) => a.stock !== null && Number(a.stock) <= 0);
+    if (outOfStock) {
+      await conn.rollback();
+      return res.status(400).json({
+        success: false,
+        message: `ผลงาน "${outOfStock.title}" สินค้าหมดแล้ว ไม่สามารถสั่งซื้อได้`,
       });
     }
 
@@ -107,6 +126,20 @@ export const createOrder = async (req, res, next) => {
     const orderId = orderRes.insertId;
 
     for (const art of artworks) {
+      if (art.stock !== null) {
+        const [decRes] = await conn.execute(
+          'UPDATE artworks SET stock = stock - 1 WHERE id = ? AND stock > 0',
+          [art.id]
+        );
+        if (decRes.affectedRows === 0) {
+          await conn.rollback();
+          return res.status(400).json({
+            success: false,
+            message: `ผลงาน "${art.title}" สินค้าหมดแล้ว ไม่สามารถสั่งซื้อได้`,
+          });
+        }
+      }
+
       const itemPrice = Number(art.price);
       const itemFee = Number((itemPrice * feeRate).toFixed(2));
       const artistNet = Number((itemPrice - itemFee).toFixed(2));

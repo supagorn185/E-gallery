@@ -12,9 +12,12 @@ const auth = useAuthStore();
 const locale = useLocaleStore();
 
 const orders = ref([]);
+const soldOutMap = ref({});
 const feeRate = ref(0.05);
 const message = ref('');
 const errorMsg = ref('');
+
+const hasSoldOutInCart = computed(() => cart.items.some((i) => soldOutMap.value[i.id]));
 
 const feeAmount = computed(() => Number((cart.total * feeRate.value).toFixed(2)));
 const artistNetAmount = computed(() => Number((cart.total - feeAmount.value).toFixed(2)));
@@ -26,6 +29,24 @@ const loadData = async () => {
     feeRate.value = Number(settingsRes.data?.data?.fee_rate ?? 0.05);
   } catch {
     feeRate.value = 0.05;
+  }
+
+  if (cart.items.length > 0) {
+    const nextMap = {};
+    await Promise.all(
+      cart.items.map(async (item) => {
+        try {
+          const res = await api.get(`/artworks/${item.id}`);
+          const art = res.data?.data;
+          if (!art || art.status !== 'published' || (art.stock !== null && art.stock !== undefined && Number(art.stock) <= 0)) {
+            nextMap[item.id] = true;
+          }
+        } catch {
+          nextMap[item.id] = true;
+        }
+      })
+    );
+    soldOutMap.value = nextMap;
   }
 
   if (!auth.isAuthenticated) return;
@@ -109,7 +130,12 @@ onMounted(loadData);
           class="flex items-center justify-between gap-3 p-3 rounded-lg bg-[#FAF9F7] border border-stone-200/70"
         >
           <div class="min-w-0">
-            <p class="text-sm font-bold text-zinc-900 truncate">{{ item.title }}</p>
+            <div class="flex items-center gap-2">
+              <p class="text-sm font-bold text-zinc-900 truncate">{{ item.title }}</p>
+              <span v-if="soldOutMap[item.id]" class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-rose-100 text-rose-700">
+                {{ locale.t('card.soldOut') }}
+              </span>
+            </div>
             <p class="text-xs text-zinc-500">{{ item.artist_name }}</p>
           </div>
           <div class="flex items-center gap-3 shrink-0">
@@ -138,9 +164,10 @@ onMounted(loadData);
         <button
           v-if="auth.isAuthenticated"
           @click="checkout"
+          :disabled="hasSoldOutInCart"
           class="btn-primary w-full py-3"
         >
-          {{ locale.t('cart.checkoutBtn') }}
+          {{ hasSoldOutInCart ? locale.t('card.soldOut') : locale.t('cart.checkoutBtn') }}
         </button>
         <router-link
           v-else

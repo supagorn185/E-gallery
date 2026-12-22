@@ -33,6 +33,15 @@ export const testConnection = async () => {
   try {
     const connection = await pool.getConnection();
     await connection.ping();
+    // Ensure artworks.stock column exists (NULL = unlimited, 0 = sold out, > 0 = limited qty)
+    try {
+      const [cols] = await connection.query("SHOW COLUMNS FROM artworks LIKE 'stock'");
+      if (cols.length === 0) {
+        await connection.query('ALTER TABLE artworks ADD COLUMN stock INT NULL DEFAULT NULL AFTER price');
+      }
+    } catch (migErr) {
+      console.warn('Stock column check skipped:', migErr.message);
+    }
     connection.release();
     console.log('MySQL connected successfully');
   } catch (err) {

@@ -20,6 +20,7 @@ const artForm = reactive({
   title: '',
   category: 'anime',
   price: 750,
+  stock: '',
   license_type: 'personal',
   badge: 'new',
   description: '',
@@ -78,6 +79,7 @@ const resetArtForm = () => {
   artForm.title = '';
   artForm.category = 'anime';
   artForm.price = 750;
+  artForm.stock = '';
   artForm.license_type = 'personal';
   artForm.badge = 'new';
   artForm.description = '';
@@ -93,6 +95,7 @@ const saveArtwork = async () => {
     fd.append('title', artForm.title);
     fd.append('category', artForm.category);
     fd.append('price', artForm.price);
+    fd.append('stock', artForm.stock === '' || artForm.stock === null ? '' : String(artForm.stock));
     fd.append('license_type', artForm.license_type);
     fd.append('badge', artForm.badge);
     fd.append('description', artForm.description);
@@ -119,6 +122,7 @@ const editArtwork = (art) => {
   artForm.title = art.title;
   artForm.category = art.category;
   artForm.price = Number(art.price);
+  artForm.stock = art.stock === null || art.stock === undefined ? '' : Number(art.stock);
   artForm.license_type = art.license_type;
   artForm.badge = art.badge;
   artForm.description = art.description || '';
@@ -384,6 +388,16 @@ onMounted(loadAll);
             <input v-model.number="artForm.price" type="number" min="0" required class="field-input" />
           </div>
         </div>
+        <div>
+          <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.stockLabel') }}</label>
+          <input
+            v-model="artForm.stock"
+            type="number"
+            min="0"
+            :placeholder="locale.t('studio.stockPlaceholder')"
+            class="field-input"
+          />
+        </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.licenseLabel') }}</label>
@@ -426,7 +440,13 @@ onMounted(loadAll);
             <img :src="art.preview_url" class="w-14 h-11 rounded-md object-cover bg-stone-200 shrink-0" alt="" />
             <div class="min-w-0">
               <p class="text-sm font-bold text-zinc-900 truncate">{{ art.title }}</p>
-              <p class="text-xs text-zinc-500">{{ art.category }} · ฿{{ Number(art.price).toLocaleString() }} · {{ locale.t('studio.statusLabel') }} {{ art.status }}</p>
+              <p class="text-xs text-zinc-500">
+                {{ art.category }} · ฿{{ Number(art.price).toLocaleString() }} · {{ locale.t('studio.statusLabel') }} {{ art.status }}
+                ·
+                <span :class="art.stock !== null && Number(art.stock) <= 0 ? 'text-rose-600 font-bold' : ''">
+                  {{ art.stock === null || art.stock === undefined ? locale.t('studio.stockUnlimited') : Number(art.stock) <= 0 ? locale.t('studio.stockSoldOut') : locale.t('studio.stockRemaining', { count: art.stock }) }}
+                </span>
+              </p>
             </div>
           </div>
           <div class="flex gap-2 shrink-0 justify-end">

@@ -5,7 +5,8 @@ import { ROLES } from '../middleware/authMiddleware.js';
 const OMISE_API_BASE = 'https://api.omise.co';
 const DEFAULT_PROMPTPAY_NUMBER = process.env.PROMPTPAY_NUMBER || '0823247377';
 const DEFAULT_BANK_ACCOUNT = process.env.BANK_ACCOUNT_NUMBER || '201366237';
-const DEFAULT_BANK_ACCOUNT_NAME = process.env.BANK_ACCOUNT_NAME || 'E-gallery';
+const DEFAULT_BANK_NAME = process.env.BANK_NAME || 'ธนาคารกสิกรไทย';
+const DEFAULT_BANK_ACCOUNT_NAME = process.env.BANK_ACCOUNT_NAME || 'นาย ศุภกร ศุภลา';
 
 const hasOmiseKeys = () => {
   if (process.env.USE_OMISE_GATEWAY !== 'true') return false;
@@ -166,6 +167,7 @@ export const getPaymentConfig = (_req, res) => {
     success: true,
     data: {
       promptpay_number: DEFAULT_PROMPTPAY_NUMBER,
+      bank_name: DEFAULT_BANK_NAME,
       bank_account_number: DEFAULT_BANK_ACCOUNT,
       bank_account_name: DEFAULT_BANK_ACCOUNT_NAME,
       cod_enabled: true,

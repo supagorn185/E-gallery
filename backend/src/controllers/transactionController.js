@@ -69,8 +69,19 @@ export const verifyTransaction = async (req, res, next) => {
             [Number(item.artist_net || 0), item.artist_id]
           );
         }
-      } else if (status === 'rejected') {
+      } else if (status === 'rejected' && tx.status !== 'rejected') {
         await conn.execute("UPDATE orders SET status = 'cancelled' WHERE id = ?", [tx.order_id]);
+
+        const [orderItems] = await conn.execute(
+          'SELECT artwork_id FROM order_items WHERE order_id = ?',
+          [tx.order_id]
+        );
+        for (const item of orderItems) {
+          await conn.execute(
+            'UPDATE artworks SET stock = stock + 1 WHERE id = ? AND stock IS NOT NULL',
+            [item.artwork_id]
+          );
+        }
       }
     }
 

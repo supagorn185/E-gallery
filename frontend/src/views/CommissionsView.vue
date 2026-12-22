@@ -33,6 +33,12 @@ const form = reactive({
 const selectedArtist = computed(
   () => artists.value.find((a) => a.id === Number(form.artist_id)) || artists.value[0]
 );
+const isArtistUnavailable = computed(
+  () =>
+    !selectedArtist.value ||
+    !selectedArtist.value.commission_open ||
+    (selectedArtist.value.available_slots ?? 1) <= 0
+);
 const artistRates = computed(() => selectedArtist.value?.rates || []);
 const feeAmount = computed(() => Number((Number(form.budget || 0) * feeRate.value).toFixed(2)));
 const artistNetAmount = computed(() => Number((Number(form.budget || 0) - feeAmount.value).toFixed(2)));
@@ -246,8 +252,8 @@ onMounted(loadData);
           </div>
         </div>
 
-        <button v-if="auth.isAuthenticated" type="submit" class="btn-primary w-full py-3">
-          {{ locale.t('commissions.submitBtn') }}
+        <button v-if="auth.isAuthenticated" type="submit" :disabled="isArtistUnavailable" class="btn-primary w-full py-3">
+          {{ isArtistUnavailable ? locale.t('commissions.closedText') : locale.t('commissions.submitBtn') }}
         </button>
         <router-link v-else to="/login" class="btn-primary w-full py-3 text-center">
           {{ locale.t('commissions.loginToSubmitBtn') }}

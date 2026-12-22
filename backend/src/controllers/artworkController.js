@@ -47,7 +47,7 @@ export const listArtworks = async (req, res, next) => {
 
     const [rows] = await pool.query(
       `SELECT a.id, a.artist_id, a.category_id, a.category, a.title, a.description, a.badge,
-              a.price, a.preview_url, a.license_type, a.rating, a.review_count,
+              a.price, a.stock, a.preview_url, a.license_type, a.rating, a.review_count,
               (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')) AS sales_count,
               a.status, a.created_at,
               u.username AS artist_username, u.display_name AS artist_name,
@@ -87,7 +87,7 @@ export const getArtworkById = async (req, res, next) => {
   try {
     const [rows] = await pool.execute(
       `SELECT a.id, a.artist_id, a.category_id, a.category, a.title, a.description, a.badge,
-              a.price, a.preview_url, a.license_type, a.rating, a.review_count,
+              a.price, a.stock, a.preview_url, a.license_type, a.rating, a.review_count,
               (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')) AS sales_count,
               a.status, a.created_at,
               u.username AS artist_username, u.display_name AS artist_name,
@@ -118,9 +118,13 @@ export const createArtwork = async (req, res, next) => {
       category = 'anime',
       badge = 'new',
       price,
+      stock = null,
       license_type = 'personal',
       status = 'published',
     } = req.body;
+
+    const parsedStock =
+      stock === '' || stock === null || stock === undefined ? null : Math.max(0, Math.floor(Number(stock)));
 
     const previewFile = req.files?.preview?.[0];
     const highResFile = req.files?.artwork_file?.[0];
@@ -146,8 +150,8 @@ export const createArtwork = async (req, res, next) => {
 
     const [result] = await pool.execute(
       `INSERT INTO artworks
-        (artist_id, category_id, category, title, description, badge, price, preview_url, file_url, license_type, status)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        (artist_id, category_id, category, title, description, badge, price, stock, preview_url, file_url, license_type, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         req.user.id,
         category_id,
@@ -156,6 +160,7 @@ export const createArtwork = async (req, res, next) => {
         description,
         badge,
         Number(price),
+        Number.isFinite(parsedStock) ? parsedStock : null,
         preview_url,
         file_url,
         license_type,
@@ -200,6 +205,14 @@ export const updateArtwork = async (req, res, next) => {
         updates.push(`${field} = ?`);
         values.push(field === 'price' ? Number(req.body[field]) : req.body[field]);
       }
+    }
+
+    if (req.body.stock !== undefined) {
+      const rawStock = req.body.stock;
+      const parsedStock =
+        rawStock === '' || rawStock === null ? null : Math.max(0, Math.floor(Number(rawStock)));
+      updates.push('stock = ?');
+      values.push(Number.isFinite(parsedStock) ? parsedStock : null);
     }
 
     if (req.body.category) {

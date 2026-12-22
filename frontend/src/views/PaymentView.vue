@@ -20,8 +20,9 @@ const isPaid = ref(false);
 
 const paymentConfig = ref({
   promptpay_number: '0823247377',
+  bank_name: 'ธนาคารกสิกรไทย',
   bank_account_number: '201366237',
-  bank_account_name: 'E-gallery',
+  bank_account_name: 'นาย ศุภกร ศุภลา',
 });
 
 const method = ref('qr'); // 'qr' | 'bank' | 'cod'
@@ -300,13 +301,21 @@ onUnmounted(stopPolling);
 
           <!-- Quick Reference Account Info -->
           <div class="pt-3 border-t border-stone-100 space-y-1.5 text-[11px] text-zinc-600">
-            <div class="flex items-center justify-between">
-              <span>PromptPay:</span>
-              <span class="font-mono font-bold text-zinc-900">{{ paymentConfig.promptpay_number }}</span>
+            <div class="flex items-center justify-between gap-2">
+              <span>{{ locale.t('payment.bankNameLabel') }}</span>
+              <span class="font-bold text-emerald-700">{{ paymentConfig.bank_name }}</span>
             </div>
-            <div class="flex items-center justify-between">
+            <div class="flex items-center justify-between gap-2">
               <span>{{ locale.t('payment.bankNumberLabel') }}</span>
               <span class="font-mono font-bold text-zinc-900">{{ paymentConfig.bank_account_number }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>{{ locale.t('payment.bankAccountNameLabel') }}</span>
+              <span class="font-bold text-zinc-900">{{ paymentConfig.bank_account_name }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span>PromptPay:</span>
+              <span class="font-mono font-bold text-zinc-900">{{ paymentConfig.promptpay_number }}</span>
             </div>
           </div>
         </div>
@@ -441,11 +450,17 @@ onUnmounted(stopPolling);
           <!-- 2) Bank Transfer View -->
           <form v-else-if="method === 'bank'" @submit.prevent="submitSlip('bank_transfer')" class="space-y-4">
             <div class="p-4 rounded-xl bg-[#FAF9F7] border border-stone-200 space-y-2.5">
-              <p class="text-xs font-extrabold text-zinc-900">{{ locale.t('payment.manualBankTitle') }}</p>
+              <div class="flex items-center justify-between gap-2">
+                <p class="text-xs font-extrabold text-zinc-900">{{ locale.t('payment.manualBankTitle') }}</p>
+                <span class="px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 text-emerald-700 text-[10px] font-bold">
+                  {{ paymentConfig.bank_name }}
+                </span>
+              </div>
               <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3 rounded-lg border border-stone-200">
                 <div>
                   <p class="text-[11px] text-zinc-500">{{ locale.t('payment.bankNumberLabel') }}</p>
                   <p class="text-lg font-mono font-extrabold text-violet-700 tracking-wide">{{ paymentConfig.bank_account_number }}</p>
+                  <p class="text-xs font-bold text-zinc-800 mt-0.5">{{ locale.t('payment.bankAccountNameLabel') }} {{ paymentConfig.bank_account_name }}</p>
                 </div>
                 <button
                   type="button"

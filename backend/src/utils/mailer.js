@@ -77,12 +77,18 @@ export const getEmailConfigSummary = async () => {
   };
 };
 
-const getPrimaryFrontendUrl = () => {
-  const raw = String(process.env.FRONTEND_URL || 'https://e-gallery-one.vercel.app')
-    .split(',')[0]
-    .trim()
-    .replace(/\/+$/, '');
-  return raw || 'https://e-gallery-one.vercel.app';
+const DEFAULT_FRONTEND_URL = 'https://e-gallery-one.vercel.app';
+
+export const getPrimaryFrontendUrl = () => {
+  const candidates = [
+    process.env.PUBLIC_FRONTEND_URL || '',
+    ...String(process.env.FRONTEND_URL || '').split(','),
+  ]
+    .map((u) => u.trim().replace(/\/+$/, ''))
+    .filter((u) => /^https?:\/\//i.test(u));
+
+  const publicHttps = candidates.find((u) => /^https:\/\//i.test(u) && !u.includes('localhost'));
+  return publicHttps || candidates[0] || DEFAULT_FRONTEND_URL;
 };
 
 export const sendAdminEmail = async ({ subject, html, text = '' }) => {

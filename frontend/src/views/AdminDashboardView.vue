@@ -24,7 +24,39 @@ const errorMsg = ref('');
 const catForm = reactive({ editingId: null, slug: '', name: '', name_en: '', sort_order: 0 });
 const bannerForm = reactive({ title: '', subtitle: '', link_url: '/marketplace' });
 const bannerFile = ref(null);
-const settingsForm = reactive({ platform_fee_rate: '0.05', terms_of_service: '' });
+const settingsForm = reactive({
+  platform_fee_rate: '0.05',
+  terms_of_service: '',
+  admin_notify_email: 'bbom0903@gmail.com',
+  admin_mail_webhook_url: '',
+  resend_api_key: '',
+});
+const emailStatus = reactive({
+  configured: false,
+  provider: '',
+  has_resend_key: false,
+});
+const testingEmail = ref(false);
+const showAppsScriptGuide = ref(false);
+const copiedScript = ref(false);
+
+const appsScriptSnippet = `function doPost(e) {
+  var data = JSON.parse(e.postData.contents);
+  GmailApp.sendEmail(data.to, data.subject, data.text || '', { htmlBody: data.html });
+  return ContentService.createTextOutput(JSON.stringify({ ok: true })).setMimeType(ContentService.MimeType.JSON);
+}`;
+
+const copyAppsScript = async () => {
+  try {
+    await navigator.clipboard.writeText(appsScriptSnippet);
+    copiedScript.value = true;
+    setTimeout(() => {
+      copiedScript.value = false;
+    }, 1800);
+  } catch {
+    // ignore clipboard errors
+  }
+};
 
 const pendingTxCount = computed(() => transactions.value.filter((t) => t.status === 'pending').length);
 const pendingWithdrawalsCount = computed(() => withdrawals.value.filter((w) => w.status === 'pending').length);
@@ -69,6 +101,12 @@ const loadAdminData = async () => {
     banners.value = bannerRes.data.data || [];
     settingsForm.platform_fee_rate = setRes.data.data?.platform_fee_rate ?? '0.05';
     settingsForm.terms_of_service = setRes.data.data?.terms_of_service ?? '';
+    settingsForm.admin_notify_email = setRes.data.data?.admin_notify_email || 'bbom0903@gmail.com';
+    settingsForm.admin_mail_webhook_url = setRes.data.data?.admin_mail_webhook_url || '';
+    settingsForm.resend_api_key = '';
+    emailStatus.configured = Boolean(setRes.data.data?.email_configured);
+    emailStatus.provider = setRes.data.data?.email_provider || '';
+    emailStatus.has_resend_key = Boolean(setRes.data.data?.has_resend_key);
   } catch (err) {
     errorMsg.value = err.response?.data?.message || locale.t('admin.errLoad');
   }
@@ -191,9 +229,30 @@ const removeBanner = async (id) => {
 
 const saveSettings = async () => {
   message.value = '';
-  await api.put('/admin/settings', settingsForm);
-  message.value = locale.t('admin.msgSavedSettings');
-  await loadAdminData();
+  errorMsg.value = '';
+  try {
+    await api.put('/admin/settings', settingsForm);
+    message.value = locale.t('admin.msgSavedSettings');
+    await loadAdminData();
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || locale.t('admin.errLoad');
+  }
+};
+
+const sendTestEmail = async () => {
+  message.value = '';
+  errorMsg.value = '';
+  testingEmail.value = true;
+  try {
+    await api.put('/admin/settings', settingsForm);
+    const { data } = await api.post('/admin/test-email');
+    message.value = data.message || locale.t('admin.testEmailSuccess');
+    await loadAdminData();
+  } catch (err) {
+    errorMsg.value = err.response?.data?.message || locale.t('admin.testEmailFailed');
+  } finally {
+    testingEmail.value = false;
+  }
 };
 
 onMounted(loadAdminData);
@@ -555,6 +614,83 @@ onMounted(loadAdminData);
           </div>
           <button type="submit" class="btn-primary w-full py-2.5 text-xs">{{ locale.t('admin.saveSettingsBtn') }}</button>
         </form>
+
+        <!-- Email Notification Settings -->
+        <div class="pt-4 border-t border-stone-100 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-sm font-extrabold text-zinc-900">{{ locale.t('admin.emailSettingsTitle') }}</h3>
+            <span
+              class="text-[11px] font-bold px-2 py-0.5 rounded-full"
+              :class="emailStatus.configured ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-800 border border-amber-200'"
+            >
+              {{ emailStatus.configured ? `${locale.t('admin.emailReady')} (${emailStatus.provider})` : locale.t('admin.emailNotReady') }}
+            </span>
+          </div>
+
+          <p class="text-[11px] text-zinc-500 leading-relaxed">{{ locale.t('admin.emailRenderHint') }}</p>
+
+          <div class="space-y-2.5">
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('admin.notifyEmailLabel') }}</label>
+              <input v-model="settingsForm.admin_notify_email" type="email" placeholder="bbom0903@gmail.com" class="field-input text-xs py-2" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="block text-xs font-bold text-zinc-700">{{ locale.t('admin.webhookUrlLabel') }}</label>
+                <button
+                  type="button"
+                  @click="showAppsScriptGuide = !showAppsScriptGuide"
+                  class="text-[11px] font-bold text-violet-700 hover:underline"
+                >
+                  {{ showAppsScriptGuide ? locale.t('admin.hideGuideBtn') : locale.t('admin.showGuideBtn') }}
+                </button>
+              </div>
+              <input
+                v-model="settingsForm.admin_mail_webhook_url"
+                type="url"
+                placeholder="https://script.google.com/macros/s/.../exec"
+                class="field-input text-xs py-2 font-mono"
+              />
+            </div>
+
+            <div v-if="showAppsScriptGuide" class="p-3 rounded-lg bg-[#FAF9F7] border border-stone-200 text-[11px] text-zinc-700 space-y-2">
+              <p class="font-bold text-zinc-900">{{ locale.t('admin.appsScriptTitle') }}</p>
+              <ol class="list-decimal pl-4 space-y-1">
+                <li>{{ locale.t('admin.appsScriptStep1') }} <a href="https://script.google.com" target="_blank" class="text-violet-700 font-bold underline">script.google.com</a></li>
+                <li>{{ locale.t('admin.appsScriptStep2') }}</li>
+                <li>{{ locale.t('admin.appsScriptStep3') }}</li>
+                <li>{{ locale.t('admin.appsScriptStep4') }}</li>
+              </ol>
+              <pre class="bg-zinc-900 text-zinc-100 p-2.5 rounded text-[10px] overflow-x-auto">{{ appsScriptSnippet }}</pre>
+              <button type="button" @click="copyAppsScript" class="btn-secondary text-[11px] py-1 px-2.5">
+                {{ copiedScript ? locale.t('payment.copiedBtn') : locale.t('admin.copyScriptBtn') }}
+              </button>
+            </div>
+
+            <div>
+              <label class="block text-xs font-bold text-zinc-700 mb-1">
+                {{ locale.t('admin.resendKeyLabel') }}
+                <span v-if="emailStatus.has_resend_key" class="text-emerald-700 font-semibold ml-1">({{ locale.t('admin.keySaved') }})</span>
+              </label>
+              <input
+                v-model="settingsForm.resend_api_key"
+                type="password"
+                placeholder="re_xxxxxxxxx"
+                class="field-input text-xs py-2 font-mono"
+              />
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button type="button" @click="saveSettings" class="btn-secondary py-2 text-xs">
+                {{ locale.t('admin.saveEmailSettingsBtn') }}
+              </button>
+              <button type="button" :disabled="testingEmail" @click="sendTestEmail" class="btn-primary py-2 text-xs">
+                {{ testingEmail ? locale.t('admin.testingEmailBtn') : locale.t('admin.testEmailBtn') }}
+              </button>
+            </div>
+          </div>
+        </div>
 
         <div class="pt-4 border-t border-stone-100 space-y-3">
           <h3 class="text-sm font-extrabold text-zinc-900">{{ locale.t('admin.bannersTitle') }}</h3>

@@ -8,14 +8,36 @@ const escapeHtml = (str) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const getAdminRecipients = async () => {
+const getMailSettings = async () => {
   try {
+    const [rows] = await pool.query(
+      "SELECT setting_key, setting_value FROM platform_settings WHERE setting_key IN ('admin_notify_email', 'admin_mail_webhook_url', 'resend_api_key', 'brevo_api_key')"
+    );
+    return Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
+  } catch {
+    return {};
+  }
+};
+
+export const getAdminRecipients = async (settingsMap = null) => {
+  try {
+    const settings = settingsMap || (await getMailSettings());
+    const customEmail = String(settings.admin_notify_email || '').trim().toLowerCase();
+    const list = [];
+
+    if (customEmail && customEmail.includes('@')) {
+      list.push(customEmail);
+    }
+
     const [rows] = await pool.query(
       "SELECT email FROM users WHERE role = 'admin' AND is_active = 1 AND is_banned = 0 AND email IS NOT NULL"
     );
-    const list = rows
-      .map((r) => String(r.email || '').trim().toLowerCase())
-      .filter((e) => e && e.includes('@') && !e.endsWith('.test'));
+    for (const r of rows) {
+      const e = String(r.email || '').trim().toLowerCase();
+      if (e && e.includes('@') && !e.endsWith('.test') && !list.includes(e)) {
+        list.push(e);
+      }
+    }
 
     const fallback = String(process.env.ADMIN_CONTACT_EMAIL || 'bbom0903@gmail.com')
       .trim()
@@ -29,6 +51,32 @@ const getAdminRecipients = async () => {
   }
 };
 
+export const getEmailConfigSummary = async () => {
+  const settings = await getMailSettings();
+  const recipients = await getAdminRecipients(settings);
+
+  const webhookUrl = String(process.env.MAIL_WEBHOOK_URL || settings.admin_mail_webhook_url || '').trim();
+  const resendKey = String(process.env.RESEND_API_KEY || settings.resend_api_key || '').trim();
+  const brevoKey = String(process.env.BREVO_API_KEY || settings.brevo_api_key || '').trim();
+  const smtpPass = String(process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '').trim();
+
+  let provider = null;
+  if (webhookUrl) provider = 'webhook';
+  else if (resendKey) provider = 'resend';
+  else if (brevoKey) provider = 'brevo';
+  else if (smtpPass) provider = 'smtp';
+
+  return {
+    configured: Boolean(provider),
+    provider,
+    recipients,
+    admin_notify_email: settings.admin_notify_email || recipients[0] || 'bbom0903@gmail.com',
+    admin_mail_webhook_url: webhookUrl,
+    has_resend_key: Boolean(resendKey),
+    has_brevo_key: Boolean(brevoKey),
+  };
+};
+
 const getPrimaryFrontendUrl = () => {
   const raw = String(process.env.FRONTEND_URL || 'https://e-gallery-one.vercel.app')
     .split(',')[0]
@@ -37,8 +85,9 @@ const getPrimaryFrontendUrl = () => {
   return raw || 'https://e-gallery-one.vercel.app';
 };
 
-export const sendAdminEmail = async ({ subject, html }) => {
-  const recipients = await getAdminRecipients();
+export const sendAdminEmail = async ({ subject, html, text = '' }) => {
+  const settings = await getMailSettings();
+  const recipients = await getAdminRecipients(settings);
   if (recipients.length === 0) return { sent: false, reason: 'no_recipients' };
 
   const fromEmail =
@@ -47,52 +96,28 @@ export const sendAdminEmail = async ({ subject, html }) => {
     process.env.GMAIL_USER?.trim() ||
     'bbom0903@gmail.com';
 
-  // 1) SMTP / Gmail App Password
-  const smtpPass = (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
-  const smtpUser = (
-    process.env.SMTP_USER ||
-    process.env.GMAIL_USER ||
-    (smtpPass ? 'bbom0903@gmail.com' : '')
-  ).trim();
-
-  if (smtpUser && smtpPass) {
-    const port = Number(process.env.SMTP_PORT || 465);
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
-      port,
-      secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
-      auth: { user: smtpUser, pass: smtpPass },
-    });
-    await transporter.sendMail({
-      from: process.env.MAIL_FROM?.trim() || `"E-gallery" <${smtpUser}>`,
-      to: recipients.join(', '),
-      subject,
-      html,
-    });
-    return { sent: true, provider: 'smtp', recipients };
-  }
-
-  // 2) Brevo HTTP API fallback
-  const brevoKey = process.env.BREVO_API_KEY?.trim();
-  if (brevoKey) {
-    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+  // 1) Port-443 Google Apps Script / Custom HTTPS Webhook (works reliably on Render Free)
+  const webhookUrl = String(process.env.MAIL_WEBHOOK_URL || settings.admin_mail_webhook_url || '').trim();
+  if (webhookUrl) {
+    const res = await fetch(webhookUrl, {
       method: 'POST',
-      headers: { 'api-key': brevoKey, 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sender: { name: 'E-gallery', email: fromEmail },
-        to: recipients.map((email) => ({ email })),
+        to: recipients.join(', '),
         subject,
-        htmlContent: html,
+        html,
+        text: text || subject,
       }),
     });
     if (!res.ok) {
-      throw new Error(`Brevo error ${res.status}`);
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`Webhook error ${res.status}: ${errBody.slice(0, 120)}`);
     }
-    return { sent: true, provider: 'brevo', recipients };
+    return { sent: true, provider: 'webhook', recipients };
   }
 
-  // 3) Resend HTTP API fallback
-  const resendKey = process.env.RESEND_API_KEY?.trim();
+  // 2) Port-443 Resend HTTP API
+  const resendKey = String(process.env.RESEND_API_KEY || settings.resend_api_key || '').trim();
   if (resendKey) {
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
@@ -108,12 +133,61 @@ export const sendAdminEmail = async ({ subject, html }) => {
       }),
     });
     if (!res.ok) {
-      throw new Error(`Resend error ${res.status}`);
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`Resend error ${res.status}: ${errBody.slice(0, 150)}`);
     }
     return { sent: true, provider: 'resend', recipients };
   }
 
-  return { sent: false, reason: 'mail_not_configured' };
+  // 3) Port-443 Brevo HTTP API
+  const brevoKey = String(process.env.BREVO_API_KEY || settings.brevo_api_key || '').trim();
+  if (brevoKey) {
+    const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': brevoKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sender: { name: 'E-gallery', email: fromEmail },
+        to: recipients.map((email) => ({ email })),
+        subject,
+        htmlContent: html,
+      }),
+    });
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => '');
+      throw new Error(`Brevo error ${res.status}: ${errBody.slice(0, 150)}`);
+    }
+    return { sent: true, provider: 'brevo', recipients };
+  }
+
+  // 4) SMTP / Gmail App Password (note: Render Free blocks ports 25/465/587; works on local/paid hosts)
+  const smtpPass = (process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD || '').replace(/\s+/g, '');
+  const smtpUser = (
+    process.env.SMTP_USER ||
+    process.env.GMAIL_USER ||
+    (smtpPass ? 'bbom0903@gmail.com' : '')
+  ).trim();
+
+  if (smtpUser && smtpPass) {
+    const port = Number(process.env.SMTP_PORT || 465);
+    const transporter = nodemailer.createTransport({
+      host: process.env.SMTP_HOST?.trim() || 'smtp.gmail.com',
+      port,
+      secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : port === 465,
+      auth: { user: smtpUser, pass: smtpPass },
+      connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
+    });
+    await transporter.sendMail({
+      from: process.env.MAIL_FROM?.trim() || `"E-gallery" <${smtpUser}>`,
+      to: recipients.join(', '),
+      subject,
+      html,
+    });
+    return { sent: true, provider: 'smtp', recipients };
+  }
+
+  return { sent: false, reason: 'mail_not_configured', recipients };
 };
 
 export const notifyAdminNewOrder = async ({

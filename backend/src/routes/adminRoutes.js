@@ -22,6 +22,8 @@ import {
   deleteBanner,
   listDisputes,
   resolveDispute,
+  getAdminNotifications,
+  testAdminEmail,
 } from '../controllers/adminController.js';
 import { authenticate, authorizeRoles, ROLES } from '../middleware/authMiddleware.js';
 import { uploadBanner } from '../middleware/uploadMiddleware.js';
@@ -31,6 +33,8 @@ const router = Router();
 router.use(authenticate, authorizeRoles(ROLES.ADMIN));
 
 router.get('/stats', getDashboardStats);
+router.get('/notifications', getAdminNotifications);
+router.post('/test-email', testAdminEmail);
 router.get('/fee-reports', getFeeReports);
 router.get('/artist-revenues', getArtistRevenues);
 

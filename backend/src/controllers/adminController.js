@@ -1,5 +1,6 @@
 import pool from '../config/db.js';
 import { persistUploadedFile } from '../utils/fileStorage.js';
+import { getEmailConfigSummary, sendAdminEmail } from '../utils/mailer.js';
 
 // ── 3.1.14 & 3.1.15 Stats + Fee Reports ──────────────────────
 export const getDashboardStats = async (_req, res, next) => {
@@ -322,8 +323,22 @@ export const reviewWithdrawal = async (req, res, next) => {
 export const getSettings = async (_req, res, next) => {
   try {
     const [rows] = await pool.query('SELECT setting_key, setting_value FROM platform_settings');
-    const settings = Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
-    res.json({ success: true, data: settings });
+    const raw = Object.fromEntries(rows.map((r) => [r.setting_key, r.setting_value]));
+    const emailConfig = await getEmailConfigSummary();
+
+    res.json({
+      success: true,
+      data: {
+        platform_fee_rate: raw.platform_fee_rate ?? '0.05',
+        terms_of_service: raw.terms_of_service ?? '',
+        admin_notify_email: emailConfig.admin_notify_email,
+        admin_mail_webhook_url: emailConfig.admin_mail_webhook_url,
+        has_resend_key: emailConfig.has_resend_key,
+        has_brevo_key: emailConfig.has_brevo_key,
+        email_configured: emailConfig.configured,
+        email_provider: emailConfig.provider,
+      },
+    });
   } catch (err) {
     next(err);
   }
@@ -331,7 +346,14 @@ export const getSettings = async (_req, res, next) => {
 
 export const updateSettings = async (req, res, next) => {
   try {
-    const { platform_fee_rate, terms_of_service } = req.body;
+    const {
+      platform_fee_rate,
+      terms_of_service,
+      admin_notify_email,
+      admin_mail_webhook_url,
+      resend_api_key,
+      brevo_api_key,
+    } = req.body;
     if (platform_fee_rate !== undefined) {
       const rate = Number(platform_fee_rate);
       if (Number.isNaN(rate) || rate < 0 || rate >= 1) {
@@ -348,9 +370,104 @@ export const updateSettings = async (req, res, next) => {
         [String(terms_of_service)]
       );
     }
+    if (admin_notify_email !== undefined) {
+      const cleanEmail = String(admin_notify_email || '').trim().toLowerCase();
+      if (cleanEmail && !cleanEmail.includes('@')) {
+        return res.status(400).json({ success: false, message: 'รูปแบบอีเมลแจ้งเตือน Admin ไม่ถูกต้อง' });
+      }
+      await pool.execute(
+        "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('admin_notify_email', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+        [cleanEmail]
+      );
+    }
+    if (admin_mail_webhook_url !== undefined) {
+      await pool.execute(
+        "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('admin_mail_webhook_url', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+        [String(admin_mail_webhook_url || '').trim()]
+      );
+    }
+    if (resend_api_key !== undefined && String(resend_api_key).trim() !== '') {
+      await pool.execute(
+        "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('resend_api_key', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+        [String(resend_api_key).trim()]
+      );
+    }
+    if (brevo_api_key !== undefined && String(brevo_api_key).trim() !== '') {
+      await pool.execute(
+        "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('brevo_api_key', ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)",
+        [String(brevo_api_key).trim()]
+      );
+    }
     res.json({ success: true, message: 'บันทึกการตั้งค่าระบบเรียบร้อยแล้ว' });
   } catch (err) {
     next(err);
+  }
+};
+
+export const getAdminNotifications = async (_req, res, next) => {
+  try {
+    const [pendingTxs] = await pool.query(
+      `SELECT t.id, t.amount, t.payment_method, t.slip_url, t.created_at, t.updated_at,
+              u.display_name AS user_name, o.order_number, o.status AS order_status, c.title AS commission_title
+       FROM transactions t
+       INNER JOIN users u ON u.id = t.user_id
+       LEFT JOIN orders o ON o.id = t.order_id
+       LEFT JOIN commissions c ON c.id = t.commission_id
+       WHERE t.status = 'pending' AND t.type IN ('order_payment', 'commission_payment')
+       ORDER BY COALESCE(t.updated_at, t.created_at) DESC
+       LIMIT 15`
+    );
+    const [[wdRow]] = await pool.query("SELECT COUNT(*) AS total FROM withdrawals WHERE status = 'pending'");
+    const [[dispRow]] = await pool.query("SELECT COUNT(*) AS total FROM commissions WHERE status = 'disputed'");
+    const emailConfig = await getEmailConfigSummary();
+
+    const slipsUploaded = pendingTxs.filter((t) => Boolean(t.slip_url)).length;
+    res.json({
+      success: true,
+      data: {
+        pending_transactions: pendingTxs.length,
+        pending_slips: slipsUploaded,
+        pending_withdrawals: Number(wdRow?.total || 0),
+        disputes: Number(dispRow?.total || 0),
+        recent_items: pendingTxs.slice(0, 6),
+        email_configured: emailConfig.configured,
+        email_provider: emailConfig.provider,
+        email_recipients: emailConfig.recipients,
+      },
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
+export const testAdminEmail = async (_req, res) => {
+  try {
+    const result = await sendAdminEmail({
+      subject: '[E-gallery] ทดสอบการส่งอีเมลแจ้งเตือน Admin สำเร็จ',
+      html: `
+        <div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+          <h2 style="color:#6d28d9;margin-top:0;">E-gallery</h2>
+          <p>ระบบแจ้งเตือนคำสั่งซื้อและสลิปทางอีเมลพร้อมใช้งานแล้ว!</p>
+          <p style="font-size:13px;color:#52525b;">ส่งทดสอบเมื่อ: ${new Date().toLocaleString('th-TH', { timeZone: 'Asia/Bangkok' })}</p>
+        </div>
+      `,
+    });
+    if (!result.sent) {
+      return res.status(400).json({
+        success: false,
+        message:
+          'ยังไม่ได้ตั้งค่าช่องทางส่งอีเมล (แนะนำวาง Google Apps Script Webhook URL หรือ Resend API Key ด้านล่าง เพราะ Render Free บล็อกพอร์ตอีเมล SMTP)',
+      });
+    }
+    return res.json({
+      success: true,
+      message: `ส่งอีเมลทดสอบผ่าน ${result.provider} ไปยัง ${result.recipients.join(', ')} เรียบร้อยแล้ว`,
+    });
+  } catch (err) {
+    return res.status(502).json({
+      success: false,
+      message: `ส่งอีเมลทดสอบไม่สำเร็จ: ${err.message}`,
+    });
   }
 };
 

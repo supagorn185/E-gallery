@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { useRouter, useRoute } from 'vue-router';
 import { onClickOutside } from '@vueuse/core';
+import api from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { useCartStore } from '@/stores/cart';
 import { useLocaleStore } from '@/stores/locale';
@@ -15,10 +16,41 @@ const locale = useLocaleStore();
 const searchQuery = ref('');
 const menuOpen = ref(false);
 const mobileOpen = ref(false);
+const notifyOpen = ref(false);
 const dropdownRef = ref(null);
+const notifyRef = ref(null);
+const adminNotifications = ref({
+  pending_transactions: 0,
+  pending_slips: 0,
+  pending_withdrawals: 0,
+  disputes: 0,
+  recent_items: [],
+});
+let notifyTimer = null;
+
+const totalAdminAlertCount = computed(
+  () =>
+    Number(adminNotifications.value.pending_transactions || 0) +
+    Number(adminNotifications.value.pending_withdrawals || 0) +
+    Number(adminNotifications.value.disputes || 0)
+);
+
+const fetchAdminNotifications = async () => {
+  if (auth.role !== 'admin') return;
+  try {
+    const { data } = await api.get('/admin/notifications');
+    if (data?.data) adminNotifications.value = data.data;
+  } catch {
+    // ignore transient poll failures
+  }
+};
 
 onClickOutside(dropdownRef, () => {
   menuOpen.value = false;
+});
+
+onClickOutside(notifyRef, () => {
+  notifyOpen.value = false;
 });
 
 watch(
@@ -26,8 +58,26 @@ watch(
   () => {
     mobileOpen.value = false;
     menuOpen.value = false;
+    notifyOpen.value = false;
+    if (auth.role === 'admin') fetchAdminNotifications();
   }
 );
+
+watch(
+  () => auth.role,
+  (role) => {
+    if (role === 'admin') fetchAdminNotifications();
+  }
+);
+
+onMounted(() => {
+  if (auth.role === 'admin') fetchAdminNotifications();
+  notifyTimer = setInterval(fetchAdminNotifications, 30000);
+});
+
+onUnmounted(() => {
+  if (notifyTimer) clearInterval(notifyTimer);
+});
 
 const handleSearch = () => {
   mobileOpen.value = false;
@@ -133,6 +183,84 @@ const navLinks = computed(() => [
             {{ cart.count }}
           </span>
         </router-link>
+
+        <!-- Admin Notification Bell -->
+        <div v-if="auth.role === 'admin'" ref="notifyRef" class="relative">
+          <button
+            type="button"
+            @click="notifyOpen = !notifyOpen; if (notifyOpen) fetchAdminNotifications()"
+            class="relative p-2 rounded-lg text-zinc-600 hover:bg-stone-100 hover:text-zinc-900 transition"
+            :title="locale.t('nav.adminAlertsTitle')"
+          >
+            <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M14.857 17.082a23.848 23.848 0 0 0 5.454-1.31A8.967 8.967 0 0 1 18 9.75V9A6 6 0 0 0 6 9v.75a8.967 8.967 0 0 1-2.312 6.022c1.733.64 3.56 1.085 5.455 1.31m5.714 0a24.255 24.255 0 0 1-5.714 0m5.714 0a3 3 0 1 1-5.714 0" />
+            </svg>
+            <span
+              v-if="totalAdminAlertCount > 0"
+              class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center"
+            >
+              {{ totalAdminAlertCount }}
+            </span>
+          </button>
+
+          <div
+            v-if="notifyOpen"
+            class="absolute right-0 mt-2 w-72 sm:w-80 bg-white rounded-xl shadow-card border border-stone-200 py-2 z-50"
+          >
+            <div class="px-3.5 py-2 border-b border-stone-100 flex items-center justify-between">
+              <p class="text-xs font-extrabold text-zinc-900">{{ locale.t('nav.adminAlertsTitle') }}</p>
+              <span v-if="adminNotifications.pending_slips > 0" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
+                {{ adminNotifications.pending_slips }} {{ locale.t('nav.slipsWaitingBadge') }}
+              </span>
+            </div>
+
+            <div v-if="!adminNotifications.recent_items?.length" class="px-3.5 py-4 text-center text-xs text-zinc-500">
+              {{ locale.t('nav.adminAlertsEmpty') }}
+            </div>
+            <div v-else class="max-h-64 overflow-y-auto divide-y divide-stone-100">
+              <router-link
+                v-for="item in adminNotifications.recent_items"
+                :key="item.id"
+                to="/admin?tab=finance"
+                @click="notifyOpen = false"
+                class="block px-3.5 py-2.5 hover:bg-stone-50 transition"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs font-bold text-zinc-900 truncate">
+                    {{ item.order_number || item.commission_title || `#${item.id}` }}
+                  </p>
+                  <span
+                    class="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded"
+                    :class="item.slip_url ? 'bg-amber-100 text-amber-800' : 'bg-stone-100 text-zinc-600'"
+                  >
+                    {{ item.slip_url ? locale.t('nav.slipAttachedTag') : locale.t('nav.awaitingSlipTag') }}
+                  </span>
+                </div>
+                <p class="text-[11px] text-zinc-500 mt-0.5 truncate">
+                  {{ item.user_name }} · ฿{{ Number(item.amount || 0).toLocaleString() }}
+                </p>
+              </router-link>
+            </div>
+
+            <div class="px-3.5 pt-2 mt-1 border-t border-stone-100 flex items-center justify-between gap-2">
+              <router-link
+                to="/admin?tab=finance"
+                @click="notifyOpen = false"
+                class="text-xs font-bold text-violet-700 hover:underline"
+              >
+                {{ locale.t('nav.openSlipReview') }} →
+              </router-link>
+              <router-link
+                v-if="adminNotifications.email_configured === false"
+                to="/admin?tab=settings"
+                @click="notifyOpen = false"
+                class="text-[11px] font-bold text-amber-700 hover:underline"
+              >
+                {{ locale.t('nav.setupEmailLink') }}
+              </router-link>
+            </div>
+          </div>
+        </div>
 
         <template v-if="auth.isAuthenticated">
           <div ref="dropdownRef" class="relative">

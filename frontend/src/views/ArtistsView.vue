@@ -124,6 +124,7 @@ onMounted(async () => {
             <img
               v-if="artist.avatar_url"
               :src="artist.avatar_url"
+              @error="artist.avatar_url = ''"
               class="w-12 h-12 rounded-xl object-cover shrink-0 border border-stone-200"
               alt="artist"
             />

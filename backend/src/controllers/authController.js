@@ -4,6 +4,7 @@ import { validationResult } from 'express-validator';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { ARTWORK_SALES_COUNT_SQL } from './artworkController.js';
+import { persistUploadedFile } from '../utils/fileStorage.js';
 
 const SIGNUP_ALLOWED_ROLES = [ROLES.CUSTOMER, ROLES.ARTIST];
 
@@ -162,7 +163,11 @@ export const getMe = async (req, res) => {
 export const updateProfile = async (req, res, next) => {
   try {
     const { display_name, bio } = req.body;
-    const avatarUrl = req.file ? `/uploads/avatars/${req.file.filename}` : undefined;
+    let avatarUrl;
+    if (req.file) {
+      await persistUploadedFile(`avatars/${req.file.filename}`, req.file);
+      avatarUrl = `/uploads/avatars/${req.file.filename}`;
+    }
 
     const updates = [];
     const params = [];

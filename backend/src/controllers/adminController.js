@@ -1,4 +1,5 @@
 import pool from '../config/db.js';
+import { persistUploadedFile } from '../utils/fileStorage.js';
 
 // ── 3.1.14 & 3.1.15 Stats + Fee Reports ──────────────────────
 export const getDashboardStats = async (_req, res, next) => {
@@ -366,7 +367,11 @@ export const createBanner = async (req, res, next) => {
   try {
     const { title, subtitle = '', link_url = '/marketplace', sort_order = 0 } = req.body;
     if (!title) return res.status(400).json({ success: false, message: 'กรุณาระบุหัวข้อแบนเนอร์' });
-    const imageUrl = req.file ? `/uploads/banners/${req.file.filename}` : null;
+    let imageUrl = null;
+    if (req.file) {
+      await persistUploadedFile(`banners/${req.file.filename}`, req.file);
+      imageUrl = `/uploads/banners/${req.file.filename}`;
+    }
     const [result] = await pool.execute(
       'INSERT INTO banners (title, subtitle, image_url, link_url, sort_order) VALUES (?, ?, ?, ?, ?)',
       [title.trim(), subtitle.trim(), imageUrl, link_url.trim(), Number(sort_order)]

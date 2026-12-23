@@ -2,6 +2,7 @@ import QRCode from 'qrcode';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { verifyUploadedSlip } from '../utils/slipVerifier.js';
+import { persistUploadedFile } from '../utils/fileStorage.js';
 
 const OMISE_API_BASE = 'https://api.omise.co';
 const DEFAULT_PROMPTPAY_NUMBER = process.env.PROMPTPAY_NUMBER || '0823247377';
@@ -178,6 +179,7 @@ export const processSlipSubmission = async ({
   userNote,
   manualEscalation,
 }) => {
+  await persistUploadedFile(`slips/${file.filename}`, file);
   const slipUrl = `/uploads/slips/${file.filename}`;
   const txType = targetType === 'commission' ? 'commission_payment' : 'order_payment';
   const txColumn = targetType === 'commission' ? 'commission_id' : 'order_id';

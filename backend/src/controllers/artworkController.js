@@ -1,8 +1,6 @@
-import fs from 'fs';
-import path from 'path';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
-import { UPLOAD_ROOT } from '../middleware/uploadMiddleware.js';
+import { persistUploadedFile, sendProtectedDownload } from '../utils/fileStorage.js';
 
 export const ARTWORK_SALES_COUNT_SQL = `GREATEST(
   COALESCE(a.sales_count, 0),
@@ -144,6 +142,13 @@ export const createArtwork = async (req, res, next) => {
     const previewFile = req.files?.preview?.[0];
     const highResFile = req.files?.artwork_file?.[0];
 
+    if (previewFile) {
+      await persistUploadedFile(`artworks/${previewFile.filename}`, previewFile);
+    }
+    if (highResFile) {
+      await persistUploadedFile(`files/${highResFile.filename}`, highResFile);
+    }
+
     const preview_url = previewFile
       ? `/uploads/artworks/${previewFile.filename}`
       : req.body.preview_url || '/uploads/artworks/art-1.png';
@@ -239,10 +244,12 @@ export const updateArtwork = async (req, res, next) => {
     }
 
     if (req.files?.preview?.[0]) {
+      await persistUploadedFile(`artworks/${req.files.preview[0].filename}`, req.files.preview[0]);
       updates.push('preview_url = ?');
       values.push(`/uploads/artworks/${req.files.preview[0].filename}`);
     }
     if (req.files?.artwork_file?.[0]) {
+      await persistUploadedFile(`files/${req.files.artwork_file[0].filename}`, req.files.artwork_file[0]);
       updates.push('file_url = ?');
       values.push(`files/${req.files.artwork_file[0].filename}`);
     }
@@ -312,14 +319,8 @@ export const downloadArtwork = async (req, res, next) => {
       }
     }
 
-    const relativePath = artwork.file_url.replace(/^\/?uploads\//, '');
-    const fullPath = path.resolve(UPLOAD_ROOT, relativePath);
-    if (!fullPath.startsWith(UPLOAD_ROOT) || !fs.existsSync(fullPath)) {
-      return res.status(404).json({ success: false, message: 'ไม่พบไฟล์ผลงานต้นฉบับ' });
-    }
-
-    const ext = path.extname(fullPath) || '.png';
-    return res.download(fullPath, `${artwork.title.replace(/[^\w\u0E00-\u0E7F-]+/g, '_')}${ext}`);
+    const safeBaseName = artwork.title.replace(/[^\w\u0E00-\u0E7F-]+/g, '_') || `artwork-${artwork.id}`;
+    return await sendProtectedDownload(res, artwork.file_url, safeBaseName, 'ไม่พบไฟล์ผลงานต้นฉบับ');
   } catch (err) {
     next(err);
   }

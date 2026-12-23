@@ -305,6 +305,7 @@ const handleNewsletter = async () => {
                 <img
                   v-if="artist.avatar_url"
                   :src="artist.avatar_url"
+                  @error="artist.avatar_url = ''"
                   class="w-9 h-9 rounded-full object-cover border border-stone-200 shrink-0"
                   alt=""
                 />

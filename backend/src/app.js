@@ -14,6 +14,7 @@ import transactionRoutes from './routes/transactionRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import { UPLOAD_ROOT } from './middleware/uploadMiddleware.js';
+import { servePersistedUpload } from './utils/fileStorage.js';
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js';
 
 const app = express();
@@ -61,6 +62,7 @@ app.use('/uploads/slips', express.static(path.join(UPLOAD_ROOT, 'slips')));
 app.use('/uploads/refs', express.static(path.join(UPLOAD_ROOT, 'refs')));
 app.use('/uploads/drafts', express.static(path.join(UPLOAD_ROOT, 'drafts')));
 app.use('/uploads/banners', express.static(path.join(UPLOAD_ROOT, 'banners')));
+app.get('/uploads/:folder/:filename', servePersistedUpload);
 
 app.get('/api/health', (_req, res) => {
   res.json({

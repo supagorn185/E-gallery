@@ -1,10 +1,8 @@
-import fs from 'fs';
-import path from 'path';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
-import { UPLOAD_ROOT } from '../middleware/uploadMiddleware.js';
 import { getPlatformFeeRate } from './settingsController.js';
 import { processSlipSubmission } from './paymentController.js';
+import { persistUploadedFile, sendProtectedDownload } from '../utils/fileStorage.js';
 
 export const listCommissions = async (req, res, next) => {
   try {
@@ -106,7 +104,11 @@ export const createCommission = async (req, res, next) => {
     const totalAmount = subtotal;
     const artistNet = Number((subtotal - feeAmount).toFixed(2));
 
-    const uploadedRefs = (req.files || []).map((f) => `/uploads/refs/${f.filename}`);
+    const uploadedRefs = [];
+    for (const f of req.files || []) {
+      await persistUploadedFile(`refs/${f.filename}`, f);
+      uploadedRefs.push(`/uploads/refs/${f.filename}`);
+    }
 
     await conn.beginTransaction();
 
@@ -246,6 +248,13 @@ export const updateCommissionStatus = async (req, res, next) => {
     const draftFile = req.files?.draft_file?.[0];
     const finalFile = req.files?.final_file?.[0];
 
+    if (draftFile) {
+      await persistUploadedFile(`drafts/${draftFile.filename}`, draftFile);
+    }
+    if (finalFile) {
+      await persistUploadedFile(`finals/${finalFile.filename}`, finalFile);
+    }
+
     const draftUrl = draftFile ? `/uploads/drafts/${draftFile.filename}` : null;
     const finalFileUrl = finalFile ? `finals/${finalFile.filename}` : null;
 
@@ -311,14 +320,12 @@ export const downloadCommissionFinal = async (req, res, next) => {
       return res.status(403).json({ success: false, message: 'ดาวน์โหลดได้เมื่อสถานะเป็นเสร็จสมบูรณ์แล้วเท่านั้น' });
     }
 
-    const relativePath = comm.final_file_url.replace(/^\/?uploads\//, '');
-    const fullPath = path.resolve(UPLOAD_ROOT, relativePath);
-    if (!fullPath.startsWith(UPLOAD_ROOT) || !fs.existsSync(fullPath)) {
-      return res.status(404).json({ success: false, message: 'ไม่พบไฟล์งานบนเซิร์ฟเวอร์' });
-    }
-
-    const ext = path.extname(fullPath) || '.png';
-    return res.download(fullPath, `commission-${comm.id}-final${ext}`);
+    return await sendProtectedDownload(
+      res,
+      comm.final_file_url,
+      `commission-${comm.id}-final`,
+      'ไม่พบไฟล์งานบนเซิร์ฟเวอร์'
+    );
   } catch (err) {
     next(err);
   }

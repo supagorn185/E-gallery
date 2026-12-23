@@ -49,6 +49,7 @@ onMounted(loadProfile);
             <img
               v-if="profile.avatar_url"
               :src="profile.avatar_url"
+              @error="profile.avatar_url = ''"
               class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-stone-200"
               alt="avatar"
             />

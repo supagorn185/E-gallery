@@ -261,6 +261,12 @@ export const messages = {
       msgDisputeSent: 'แจ้งข้อพิพาทถึงผู้ดูแลระบบแล้ว',
       errDispute: 'แจ้งข้อพิพาทไม่สำเร็จ',
     },
+    checkoutSteps: {
+      cart: 'ตะกร้าสินค้า',
+      method: 'วิธีชำระ & ยืนยัน',
+      paySlip: 'ชำระเงิน & แนบสลิป',
+      done: 'เสร็จสิ้น',
+    },
     cart: {
       title: 'ตะกร้าสินค้า',
       itemsCount: '{count} รายการ',
@@ -884,6 +890,12 @@ export const messages = {
       errDisputeEmpty: 'Please provide a reason for the dispute',
       msgDisputeSent: 'Dispute reported to platform administrators',
       errDispute: 'Failed to submit dispute',
+    },
+    checkoutSteps: {
+      cart: 'Cart',
+      method: 'Payment Method',
+      paySlip: 'Pay & Upload Slip',
+      done: 'Completed',
     },
     cart: {
       title: 'Shopping Cart',

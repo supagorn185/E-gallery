@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue';
 import { useRoute } from 'vue-router';
 import api from '@/api/client';
 import { useLocaleStore } from '@/stores/locale';
+import CheckoutStepper from '@/components/CheckoutStepper.vue';
 
 const route = useRoute();
 const locale = useLocaleStore();
@@ -227,6 +228,21 @@ const submitSlip = async (channelMethod, manualEscalation = false) => {
 
 const backRoute = computed(() => (paymentType.value === 'commission' ? '/commissions' : '/orders'));
 
+const paymentProgress = computed(() => {
+  if (isPaid.value) {
+    return { step: 4, completed: true };
+  }
+  if (
+    slipFile.value ||
+    record.value?.status === 'payment_uploaded' ||
+    record.value?.transaction?.slip_url ||
+    record.value?.slip_url
+  ) {
+    return { step: 3, completed: false };
+  }
+  return { step: 2, completed: false };
+});
+
 onMounted(loadTarget);
 onUnmounted(stopPolling);
 </script>
@@ -241,6 +257,10 @@ onUnmounted(stopPolling);
       <p class="text-xs text-zinc-500 mt-0.5">
         {{ paymentType === 'commission' ? locale.t('payment.subtitleCommission') : locale.t('payment.subtitleOrder') }}
       </p>
+    </div>
+
+    <div v-if="!loading && record">
+      <CheckoutStepper :step="paymentProgress.step" :completed="paymentProgress.completed" />
     </div>
 
     <div v-if="loading" class="surface-panel p-10 text-center text-sm text-zinc-500">

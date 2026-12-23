@@ -5,6 +5,7 @@ import api from '@/api/client';
 import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
+import CheckoutStepper from '@/components/CheckoutStepper.vue';
 
 const router = useRouter();
 const cart = useCartStore();
@@ -128,12 +129,33 @@ const statusLabel = (ord) => {
   return translated === `cart.orderStatus.${status}` ? status : translated;
 };
 
+const checkoutProgress = computed(() => {
+  if (cart.items.length > 0) {
+    return { step: 1, completed: false };
+  }
+  const latest = orders.value[0];
+  if (!latest) return { step: 1, completed: false };
+  if (latest.status === 'completed' || latest.status === 'paid') {
+    return { step: 4, completed: true };
+  }
+  if (latest.status === 'payment_uploaded') {
+    return { step: 3, completed: false };
+  }
+  if (latest.status === 'pending') {
+    return { step: 2, completed: false };
+  }
+  return { step: 1, completed: false };
+});
+
 onMounted(loadData);
 </script>
 
 <template>
-  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
-    <!-- Cart -->
+  <main class="max-w-7xl mx-auto px-3.5 sm:px-6 py-5 sm:py-8 space-y-5 sm:space-y-6">
+    <CheckoutStepper :step="checkoutProgress.step" :completed="checkoutProgress.completed" />
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6">
+      <!-- Cart -->
     <section class="lg:col-span-5 surface-panel p-4 sm:p-6 h-fit">
       <div class="flex items-center justify-between pb-4 border-b border-stone-100 mb-4">
         <h1 class="text-xl font-extrabold text-zinc-900">{{ locale.t('cart.title') }}</h1>
@@ -294,5 +316,6 @@ onMounted(loadData);
         </div>
       </div>
     </section>
+    </div>
   </main>
 </template>

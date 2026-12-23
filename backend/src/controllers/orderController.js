@@ -2,6 +2,7 @@ import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { getPlatformFeeRate } from './settingsController.js';
 import { processSlipSubmission } from './paymentController.js';
+import { notifyAdminNewOrder } from '../utils/mailer.js';
 
 export const listOrders = async (req, res, next) => {
   try {
@@ -159,6 +160,15 @@ export const createOrder = async (req, res, next) => {
     );
 
     await conn.commit();
+
+    // Notify Admin email asynchronously so checkout response stays fast
+    notifyAdminNewOrder({
+      orderNumber,
+      customerName: req.user.display_name || req.user.username,
+      customerEmail: req.user.email,
+      items: artworks,
+      totalAmount,
+    }).catch(() => {});
 
     res.status(201).json({
       success: true,

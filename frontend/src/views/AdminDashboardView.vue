@@ -1,10 +1,13 @@
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import api from '@/api/client';
 import { useLocaleStore } from '@/stores/locale';
 
+const route = useRoute();
 const locale = useLocaleStore();
-const activeTab = ref('overview');
+const allowedTabs = ['overview', 'finance', 'withdrawals', 'users', 'disputes', 'settings'];
+const activeTab = ref(allowedTabs.includes(String(route.query.tab)) ? String(route.query.tab) : 'overview');
 const stats = ref(null);
 const feeReports = ref([]);
 const artistRevenues = ref([]);

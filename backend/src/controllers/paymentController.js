@@ -1,8 +1,8 @@
 import QRCode from 'qrcode';
 import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
-import { verifyUploadedSlip } from '../utils/slipVerifier.js';
 import { persistUploadedFile } from '../utils/fileStorage.js';
+import { notifyAdminSlipUploaded } from '../utils/mailer.js';
 
 const OMISE_API_BASE = 'https://api.omise.co';
 const DEFAULT_PROMPTPAY_NUMBER = process.env.PROMPTPAY_NUMBER || '0823247377';
@@ -169,7 +169,7 @@ export const markTransactionAsPaid = async (chargeId) => {
 };
 
 /**
- * Shared handler for automatic slip verification on both orders and commissions.
+ * Shared handler for saving uploaded slips and notifying Admin for manual review.
  */
 export const processSlipSubmission = async ({
   targetType,
@@ -177,7 +177,6 @@ export const processSlipSubmission = async ({
   file,
   paymentMethod,
   userNote,
-  manualEscalation,
 }) => {
   await persistUploadedFile(`slips/${file.filename}`, file);
   const slipUrl = `/uploads/slips/${file.filename}`;
@@ -185,7 +184,14 @@ export const processSlipSubmission = async ({
   const txColumn = targetType === 'commission' ? 'commission_id' : 'order_id';
 
   const [txRows] = await pool.execute(
-    `SELECT * FROM transactions WHERE ${txColumn} = ? AND type = ? LIMIT 1`,
+    `SELECT t.*, u.display_name AS payer_name, u.email AS payer_email,
+            o.order_number, c.title AS commission_title
+     FROM transactions t
+     INNER JOIN users u ON u.id = t.user_id
+     LEFT JOIN orders o ON o.id = t.order_id
+     LEFT JOIN commissions c ON c.id = t.commission_id
+     WHERE t.${txColumn} = ? AND t.type = ?
+     LIMIT 1`,
     [targetId, txType]
   );
   if (txRows.length === 0) {
@@ -204,91 +210,37 @@ export const processSlipSubmission = async ({
     };
   }
 
-  // If user explicitly requests Admin manual verification after auto-check failed
-  if (manualEscalation) {
-    const escalateNote = [
-      'ส่งให้ Admin ตรวจสอบเพิ่มเติม',
-      userNote ? `หมายเหตุลูกค้า: ${userNote}` : '',
-    ]
-      .filter(Boolean)
-      .join(' | ');
-
-    await pool.execute(
-      `UPDATE transactions SET slip_url = ?, payment_method = ?, note = ?, status = 'pending' WHERE id = ?`,
-      [slipUrl, paymentMethod, escalateNote, tx.id]
-    );
-    if (targetType === 'order') {
-      await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [targetId]);
-    }
-    return {
-      verified: false,
-      manual_review: true,
-      slip_url: slipUrl,
-      message: 'ส่งสลิปให้ Admin ตรวจสอบแล้ว กรุณาติดต่อ Admin เพื่อยืนยันการชำระเงิน',
-    };
-  }
-
-  // Run automatic Thai Bank Slip QR verification
-  const verification = await verifyUploadedSlip(file.path, tx.amount);
-  if (!verification.valid) {
-    return {
-      verified: false,
-      manual_review: false,
-      can_contact_admin: true,
-      slip_url: slipUrl,
-      message: `ชำระเงินไม่สำเร็จ: ${verification.reason}`,
-    };
-  }
-
-  // Prevent reusing the exact same bank slip across orders
-  const [dupRows] = await pool.execute(
-    "SELECT id FROM transactions WHERE gateway_charge_id = ? AND status = 'verified' AND id <> ? LIMIT 1",
-    [verification.uniqueKey, tx.id]
-  );
-  if (dupRows.length > 0) {
-    return {
-      verified: false,
-      manual_review: false,
-      can_contact_admin: true,
-      slip_url: slipUrl,
-      message: 'ชำระเงินไม่สำเร็จ: สลิปนี้ถูกใช้งานไปแล้ว ไม่สามารถใช้ซ้ำได้ กรุณาติดต่อ Admin หากมีข้อสงสัย',
-    };
-  }
-
-  // Slip is valid -> automatically verify & complete inside a transaction
-  const autoNote = [
-    `ตรวจสลิปอัตโนมัติสำเร็จ (${verification.bankName} · Ref: ${verification.txRef})`,
-    userNote ? `หมายเหตุ: ${userNote}` : '',
+  const reviewNote = [
+    'แนบสลิปแล้ว รอแอดมินตรวจสอบก่อนอนุมัติ',
+    userNote ? `หมายเหตุลูกค้า: ${userNote}` : '',
   ]
     .filter(Boolean)
     .join(' | ');
 
-  const conn = await pool.getConnection();
-  try {
-    await conn.beginTransaction();
-    const [lockedRows] = await conn.execute('SELECT * FROM transactions WHERE id = ? LIMIT 1 FOR UPDATE', [
-      tx.id,
-    ]);
-    await conn.execute(
-      'UPDATE transactions SET slip_url = ?, payment_method = ?, gateway_charge_id = ? WHERE id = ?',
-      [slipUrl, paymentMethod, verification.uniqueKey, tx.id]
-    );
-    await finalizeVerifiedTransaction(conn, lockedRows[0], autoNote);
-    await conn.commit();
-  } catch (err) {
-    await conn.rollback();
-    throw err;
-  } finally {
-    conn.release();
+  await pool.execute(
+    `UPDATE transactions SET slip_url = ?, payment_method = ?, note = ?, status = 'pending' WHERE id = ?`,
+    [slipUrl, paymentMethod, reviewNote, tx.id]
+  );
+  if (targetType === 'order') {
+    await pool.execute("UPDATE orders SET status = 'payment_uploaded' WHERE id = ?", [targetId]);
   }
 
+  const refCode = tx.order_number || (tx.commission_id ? `COMM-${tx.commission_id}` : `#${tx.id}`);
+  notifyAdminSlipUploaded({
+    targetType,
+    refCode,
+    payerName: tx.payer_name || '-',
+    payerEmail: tx.payer_email || '-',
+    amount: tx.amount,
+    paymentMethod,
+    note: userNote,
+  }).catch(() => {});
+
   return {
-    verified: true,
-    manual_review: false,
+    verified: false,
+    manual_review: true,
     slip_url: slipUrl,
-    bank_name: verification.bankName,
-    tx_ref: verification.txRef,
-    message: `ชำระเงินสำเร็จ! ตรวจสอบสลิป ${verification.bankName} เรียบร้อยแล้ว`,
+    message: 'ส่งสลิปเรียบร้อยแล้ว! ระบบได้แจ้งเตือนไปยัง Admin เพื่อตรวจสอบสลิปก่อนอนุมัติ',
   };
 };
 

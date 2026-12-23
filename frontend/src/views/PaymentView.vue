@@ -170,7 +170,10 @@ const onSelectSlip = (e) => {
   }
 };
 
-const submitSlip = async (channelMethod, manualEscalation = false) => {
+const currentSlipUrl = computed(() => record.value?.transaction?.slip_url || record.value?.slip_url || '');
+const isWaitingAdmin = computed(() => !isPaid.value && Boolean(currentSlipUrl.value || record.value?.status === 'payment_uploaded'));
+
+const submitSlip = async (channelMethod) => {
   errorMsg.value = '';
   message.value = '';
   canContactAdmin.value = false;
@@ -188,9 +191,6 @@ const submitSlip = async (channelMethod, manualEscalation = false) => {
     if (transferNote.value.trim()) {
       fd.append('note', transferNote.value.trim());
     }
-    if (manualEscalation) {
-      fd.append('manual', 'true');
-    }
     const url =
       paymentType.value === 'commission'
         ? `/commissions/${targetId.value}/slip`
@@ -201,26 +201,19 @@ const submitSlip = async (channelMethod, manualEscalation = false) => {
       isPaid.value = true;
       stopPolling();
       message.value = data.message || locale.t('payment.slipSuccess');
-      slipFile.value = null;
-      transferNote.value = '';
-      if (slipPreview.value) {
-        URL.revokeObjectURL(slipPreview.value);
-        slipPreview.value = '';
-      }
-      await loadTarget();
     } else {
       message.value = data.message || locale.t('payment.slipManualSent');
-      slipFile.value = null;
-      transferNote.value = '';
-      if (slipPreview.value) {
-        URL.revokeObjectURL(slipPreview.value);
-        slipPreview.value = '';
-      }
-      await loadTarget();
     }
+    slipFile.value = null;
+    transferNote.value = '';
+    if (slipPreview.value) {
+      URL.revokeObjectURL(slipPreview.value);
+      slipPreview.value = '';
+    }
+    await loadTarget();
   } catch (err) {
     errorMsg.value = err.response?.data?.message || locale.t('payment.slipError');
-    canContactAdmin.value = Boolean(err.response?.data?.can_contact_admin || err.response?.status === 400);
+    canContactAdmin.value = Boolean(err.response?.data?.can_contact_admin);
   } finally {
     submitting.value = false;
   }
@@ -369,6 +362,24 @@ onUnmounted(stopPolling);
             >
               {{ locale.t('payment.tabBank') }}
             </button>
+          </div>
+
+          <div v-if="isWaitingAdmin" class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-2">
+            <p class="font-extrabold text-sm text-amber-900">{{ locale.t('payment.waitingAdminTitle') }}</p>
+            <p class="leading-relaxed text-amber-800">{{ locale.t('payment.waitingAdminDesc') }}</p>
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+              <a
+                v-if="currentSlipUrl"
+                :href="currentSlipUrl"
+                target="_blank"
+                class="text-xs font-bold text-violet-700 hover:underline"
+              >
+                {{ locale.t('cart.viewSlipImage') }} →
+              </a>
+              <router-link :to="backRoute" class="btn-secondary text-xs py-1.5 px-3">
+                {{ locale.t('payment.backBtn') }}
+              </router-link>
+            </div>
           </div>
 
           <div v-if="message" class="p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">

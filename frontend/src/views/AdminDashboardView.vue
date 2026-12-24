@@ -454,8 +454,10 @@ onMounted(loadAdminData);
             <img
               v-if="u.avatar_url"
               :src="u.avatar_url"
+              loading="lazy"
+              decoding="async"
               class="w-8 h-8 rounded-full object-cover border border-stone-200 shrink-0"
-              alt=""
+              :alt="locale.t('card.avatarAlt', { name: u.display_name })"
             />
             <div v-else class="w-8 h-8 rounded-full bg-zinc-900 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
               {{ (u.display_name || 'U').charAt(0) }}

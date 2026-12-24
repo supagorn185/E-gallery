@@ -107,10 +107,10 @@ const navLinks = computed(() => [
   <header class="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-stone-200">
     <div class="max-w-7xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-4">
       <div class="flex items-center gap-4 lg:gap-6 min-w-0">
-        <router-link to="/" class="flex items-center shrink-0 group">
+        <router-link to="/" :aria-label="locale.t('nav.logoAria')" class="flex items-center shrink-0 group">
           <img
             src="/logo.png"
-            alt="E-gallery"
+            alt="E-gallery logo"
             class="h-8 sm:h-10 w-auto object-contain transition group-hover:opacity-90"
           />
         </router-link>
@@ -139,6 +139,7 @@ const navLinks = computed(() => [
         <input
           v-model="searchQuery"
           type="text"
+          :aria-label="locale.t('nav.searchPlaceholder')"
           :placeholder="locale.t('nav.searchPlaceholder')"
           class="w-full pl-9 pr-3.5 py-2 text-sm bg-stone-100 border border-transparent focus:border-violet-600 focus:bg-white rounded-lg outline-none transition"
         />
@@ -147,22 +148,28 @@ const navLinks = computed(() => [
       <div class="flex items-center gap-2">
         <!-- Language Toggle (TH / EN) -->
         <div
+          role="group"
+          :aria-label="locale.t('nav.languageLabel')"
           class="hidden sm:inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-[11px] font-bold"
           :title="locale.t('nav.languageLabel')"
         >
           <button
             type="button"
             @click="locale.setLang('th')"
+            :aria-pressed="locale.lang === 'th'"
+            :aria-label="locale.lang === 'th' ? locale.t('nav.langActiveTh') : locale.t('nav.langSwitchTh')"
             class="px-2 py-1 rounded-md transition"
-            :class="locale.lang === 'th' ? 'bg-white text-violet-700 shadow-sm' : 'text-zinc-500 hover:text-zinc-900'"
+            :class="locale.lang === 'th' ? 'bg-violet-700 text-white shadow-sm' : 'text-zinc-600 hover:text-zinc-900'"
           >
             TH
           </button>
           <button
             type="button"
             @click="locale.setLang('en')"
+            :aria-pressed="locale.lang === 'en'"
+            :aria-label="locale.lang === 'en' ? locale.t('nav.langActiveEn') : locale.t('nav.langSwitchEn')"
             class="px-2 py-1 rounded-md transition"
-            :class="locale.lang === 'en' ? 'bg-white text-violet-700 shadow-sm' : 'text-zinc-500 hover:text-zinc-900'"
+            :class="locale.lang === 'en' ? 'bg-violet-700 text-white shadow-sm' : 'text-zinc-600 hover:text-zinc-900'"
           >
             EN
           </button>
@@ -171,6 +178,7 @@ const navLinks = computed(() => [
         <router-link
           to="/cart"
           class="relative p-2 rounded-lg text-zinc-600 hover:bg-stone-100 hover:text-zinc-900 transition"
+          :aria-label="locale.t('nav.cartAria')"
           :title="locale.t('nav.cartAria')"
         >
           <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75">
@@ -190,6 +198,8 @@ const navLinks = computed(() => [
             type="button"
             @click="notifyOpen = !notifyOpen; if (notifyOpen) fetchAdminNotifications()"
             class="relative p-2 rounded-lg text-zinc-600 hover:bg-stone-100 hover:text-zinc-900 transition"
+            :aria-label="locale.t('nav.adminAlertsTitle')"
+            :aria-expanded="notifyOpen"
             :title="locale.t('nav.adminAlertsTitle')"
           >
             <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -265,14 +275,17 @@ const navLinks = computed(() => [
         <template v-if="auth.isAuthenticated">
           <div ref="dropdownRef" class="relative">
             <button
+              type="button"
               @click="menuOpen = !menuOpen"
+              :aria-label="auth.user?.display_name || locale.t('nav.profile')"
+              :aria-expanded="menuOpen"
               class="flex items-center gap-2 pl-1.5 pr-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 transition"
             >
               <img
                 v-if="auth.user?.avatar_url"
                 :src="auth.user.avatar_url"
                 class="w-7 h-7 rounded-md object-cover"
-                alt="avatar"
+                :alt="locale.t('card.avatarAlt', { name: auth.user?.display_name || 'User' })"
               />
               <div
                 v-else
@@ -368,9 +381,11 @@ const navLinks = computed(() => [
         </template>
 
         <button
+          type="button"
           @click="mobileOpen = !mobileOpen"
           class="lg:hidden p-2 rounded-lg text-zinc-700 hover:bg-stone-100"
-          aria-label="Menu"
+          :aria-label="mobileOpen ? locale.t('nav.closeMenu') : locale.t('nav.openMenu')"
+          :aria-expanded="mobileOpen"
         >
           <svg v-if="!mobileOpen" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 6.75h16.5M3.75 12h16.5m-16.5 5.25h16.5" />
@@ -386,20 +401,22 @@ const navLinks = computed(() => [
     <div v-if="mobileOpen" class="lg:hidden border-t border-stone-200 bg-white px-4 py-4 space-y-3 max-h-[calc(100vh-3.5rem)] overflow-y-auto shadow-lg">
       <div class="flex items-center justify-between">
         <span class="text-xs font-bold text-zinc-500">{{ locale.t('nav.languageLabel') }}</span>
-        <div class="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs font-bold">
+        <div role="group" :aria-label="locale.t('nav.languageLabel')" class="inline-flex items-center rounded-lg border border-stone-200 bg-stone-50 p-0.5 text-xs font-bold">
           <button
             type="button"
             @click="locale.setLang('th')"
+            :aria-pressed="locale.lang === 'th'"
             class="px-2.5 py-1 rounded-md transition"
-            :class="locale.lang === 'th' ? 'bg-white text-violet-700 shadow-sm' : 'text-zinc-500'"
+            :class="locale.lang === 'th' ? 'bg-violet-700 text-white shadow-sm' : 'text-zinc-600'"
           >
             ไทย (TH)
           </button>
           <button
             type="button"
             @click="locale.setLang('en')"
+            :aria-pressed="locale.lang === 'en'"
             class="px-2.5 py-1 rounded-md transition"
-            :class="locale.lang === 'en' ? 'bg-white text-violet-700 shadow-sm' : 'text-zinc-500'"
+            :class="locale.lang === 'en' ? 'bg-violet-700 text-white shadow-sm' : 'text-zinc-600'"
           >
             English (EN)
           </button>

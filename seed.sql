@@ -8,11 +8,11 @@ INSERT INTO `users`
 VALUES
   (1, 'admin', 'bbom0903@gmail.com', @pwd, 'E-Gallery Admin', 'admin', 'ผู้ดูแลระบบ E-Gallery', 0, 0, 0.00, 0, 1, 0, 0.00, 1, 0),
   (2, 'customer1', 'b3064135@gmail.com', @pwd, 'Nong_Ploy', 'customer', 'นักสะสมงานศิลปะดิจิทัล', 0, 0, 0.00, 0, 1, 0, 0.00, 1, 0),
-  (3, 'mikoto_art', 'kam099019@gmail.com', @pwd, 'Mikoto_Art', 'artist', 'นักวาดภาพอนิเมะสไตล์ละมุน โทนสีม่วง-พาสเทล', 1, 5, 750.00, 5, 1, 12500, 4250.00, 1, 0),
-  (4, 'pixeldream', 'sohi3682@gmail.com', @pwd, 'PixelDream', 'artist', 'สร้างสรรค์ฉากแฟนตาซีและโลกจินตนาการความละเอียดสูง', 1, 4, 1200.00, 10, 1, 7900, 3100.00, 1, 0),
-  (5, 'ryuart', 'supagorn377@gmail.com', @pwd, 'RyuArt', 'artist', 'ออกแบบตัวละครอนิเมะโทนเข้ม-คูล และภาพประกอบเกม', 1, 6, 850.00, 7, 1, 10200, 5400.00, 1, 0),
-  (6, 'nekostudio', 'bommbomm223o@gmail.com', @pwd, 'NekoStudio', 'artist', 'งานภาพสัตว์เลี้ยง Chibi และฉากอบอุ่นสบายตา', 1, 5, 600.00, 4, 0, 6300, 1850.00, 1, 0),
-  (7, 'sakura_art', 'doggun2234@gmail.com', @pwd, 'Sakura_Art', 'artist', 'ภาพตัวละครอนิเมะแสงละมุนและ Character Sheet', 1, 5, 700.00, 6, 1, 8700, 2900.00, 1, 0)
+  (3, 'mikoto_art', 'kam099019@gmail.com', @pwd, 'Mikoto_Art', 'artist', 'นักวาดภาพอนิเมะสไตล์ละมุน โทนสีม่วง-พาสเทล', 1, 5, 750.00, 5, 1, 0, 4250.00, 1, 0),
+  (4, 'pixeldream', 'sohi3682@gmail.com', @pwd, 'PixelDream', 'artist', 'สร้างสรรค์ฉากแฟนตาซีและโลกจินตนาการความละเอียดสูง', 1, 4, 1200.00, 10, 1, 0, 3100.00, 1, 0),
+  (5, 'ryuart', 'supagorn377@gmail.com', @pwd, 'RyuArt', 'artist', 'ออกแบบตัวละครอนิเมะโทนเข้ม-คูล และภาพประกอบเกม', 1, 6, 850.00, 7, 1, 0, 5400.00, 1, 0),
+  (6, 'nekostudio', 'bommbomm223o@gmail.com', @pwd, 'NekoStudio', 'artist', 'งานภาพสัตว์เลี้ยง Chibi และฉากอบอุ่นสบายตา', 1, 5, 600.00, 4, 0, 0, 1850.00, 1, 0),
+  (7, 'sakura_art', 'doggun2234@gmail.com', @pwd, 'Sakura_Art', 'artist', 'ภาพตัวละครอนิเมะแสงละมุนและ Character Sheet', 1, 5, 700.00, 6, 1, 0, 2900.00, 1, 0)
 ON DUPLICATE KEY UPDATE `display_name` = VALUES(`display_name`), `email` = VALUES(`email`);
 
 INSERT INTO `categories` (`id`, `slug`, `name`, `name_en`, `sort_order`, `is_active`) VALUES
@@ -28,12 +28,12 @@ ON DUPLICATE KEY UPDATE `name` = VALUES(`name`);
 INSERT INTO `artworks`
   (`id`, `artist_id`, `category_id`, `category`, `title`, `description`, `badge`, `price`, `preview_url`, `file_url`, `license_type`, `rating`, `review_count`, `sales_count`, `status`)
 VALUES
-  (1, 3, 1, 'anime', 'ภาพอนิเมะสาวน่ารัก สไตล์มินิมอล', 'ไฟล์ PNG ความละเอียด 4K พร้อมพื้นหลังโปร่งใส', 'popular', 750.00, '/uploads/artworks/art-1.png', 'files/art-1.png', 'personal', 4.90, 2100, 420, 'published'),
-  (2, 4, 4, 'background', 'ภาพวิวแฟนตาซี เมืองลอยฟ้า', 'ฉาก Background แฟนตาซีสำหรับเกมและนิยายภาพ', 'new', 1200.00, '/uploads/artworks/art-2.png', 'files/art-2.png', 'commercial', 5.00, 892, 310, 'published'),
-  (3, 5, 3, 'character', 'ภาพตัวละครชาย สไตล์อนิเมะเท่ๆ', 'ไฟล์ PNG ความละเอียดสูงพร้อมแสงเงาครบชุด', 'featured', 850.00, '/uploads/artworks/art-3.png', 'files/art-3.png', 'personal', 4.90, 1500, 515, 'published'),
-  (4, 6, 5, 'chibi', 'ภาพแมวนอนในห้องอบอุ่น', 'ภาพประกอบสัตว์เลี้ยงบรรยากาศแสงแดดยามเช้า', 'none', 600.00, '/uploads/artworks/art-4.png', 'files/art-4.png', 'personal', 4.80, 743, 280, 'published'),
-  (5, 7, 6, 'illustration', 'ภาพอนิเมะสาวใส่หูฟัง', 'ภาพประกอบโทนพาสเทลสดใส เหมาะทำโปรไฟล์และสตรีม', 'none', 700.00, '/uploads/artworks/art-5.png', 'files/art-5.png', 'personal', 4.90, 1200, 390, 'published'),
-  (6, 5, 2, 'game', 'เซ็ตไอเทม RPG แฟนตาซี', 'ชุดไอคอนอาวุธและโพชั่นสำหรับโปรเจกต์เกม', 'popular', 950.00, '/uploads/artworks/art-6.png', 'files/art-6.png', 'commercial', 4.95, 640, 210, 'published')
+  (1, 3, 1, 'anime', 'ภาพอนิเมะสาวน่ารัก สไตล์มินิมอล', 'ไฟล์ PNG ความละเอียด 4K พร้อมพื้นหลังโปร่งใส', 'popular', 750.00, '/images/art-anime-violet.webp', 'files/art-1.png', 'personal', 5.00, 0, 0, 'published'),
+  (2, 4, 4, 'background', 'ภาพวิวแฟนตาซี เมืองลอยฟ้า', 'ฉาก Background แฟนตาซีสำหรับเกมและนิยายภาพ', 'new', 1200.00, '/images/art-fantasy-landscape.webp', 'files/art-2.png', 'commercial', 5.00, 0, 0, 'published'),
+  (3, 5, 3, 'character', 'ภาพตัวละครชาย สไตล์อนิเมะเท่ๆ', 'ไฟล์ PNG ความละเอียดสูงพร้อมแสงเงาครบชุด', 'featured', 850.00, '/images/art-dark-knight.webp', 'files/art-3.png', 'personal', 5.00, 0, 0, 'published'),
+  (4, 6, 5, 'chibi', 'ภาพแมวนอนในห้องอบอุ่น', 'ภาพประกอบสัตว์เลี้ยงบรรยากาศแสงแดดยามเช้า', 'none', 600.00, '/images/art-coral-silk.webp', 'files/art-4.png', 'personal', 5.00, 0, 0, 'published'),
+  (5, 7, 6, 'illustration', 'ภาพอนิเมะสาวใส่หูฟัง', 'ภาพประกอบโทนพาสเทลสดใส เหมาะทำโปรไฟล์และสตรีม', 'none', 700.00, '/images/art-game-explorer.webp', 'files/art-5.png', 'personal', 5.00, 0, 0, 'published'),
+  (6, 5, 2, 'game', 'เซ็ตไอเทม RPG แฟนตาซี', 'ชุดไอคอนอาวุธและโพชั่นสำหรับโปรเจกต์เกม', 'popular', 950.00, '/images/art-game-explorer.webp', 'files/art-6.png', 'commercial', 5.00, 0, 0, 'published')
 ON DUPLICATE KEY UPDATE `title` = VALUES(`title`);
 
 INSERT INTO `commission_rates` (`id`, `artist_id`, `title`, `size_label`, `base_price`, `description`, `is_active`) VALUES

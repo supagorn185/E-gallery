@@ -6,9 +6,9 @@ export const listArtists = async (req, res, next) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
     const commissionOnly = req.query.commission_open === 'true';
 
-    // Show Admin in directory only while Admin has commissions open with available slots
+    // Strictly show artist accounts in the Artists Directory (never expose Admin as a general artist)
     const where = [
-      `(u.role = 'artist' OR (u.role = 'admin' AND u.commission_open = 1 AND u.max_queue > (SELECT COUNT(*) FROM commissions c WHERE c.artist_id = u.id AND c.status IN ('queued', 'in_progress', 'review'))))`,
+      "u.role = 'artist'",
       'u.is_active = 1',
       'u.is_banned = 0',
     ];
@@ -71,7 +71,7 @@ export const getArtistById = async (req, res, next) => {
               u.created_at,
               (SELECT COUNT(*) FROM commissions c WHERE c.artist_id = u.id AND c.status IN ('queued', 'in_progress', 'review')) AS active_queue
        FROM users u
-       WHERE u.id = ? AND (u.role = 'artist' OR (u.role = 'admin' AND u.commission_open = 1)) AND u.is_active = 1 AND u.is_banned = 0
+       WHERE u.id = ? AND u.role = 'artist' AND u.is_active = 1 AND u.is_banned = 0
        LIMIT 1`,
       [req.params.id]
     );

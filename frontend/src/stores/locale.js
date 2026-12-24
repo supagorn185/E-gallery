@@ -44,7 +44,6 @@ export const useLocaleStore = defineStore('locale', () => {
   watchEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.lang = lang.value;
-      document.title = t('meta.title');
     }
   });
 

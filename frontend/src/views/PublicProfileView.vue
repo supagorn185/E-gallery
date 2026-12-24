@@ -5,6 +5,7 @@ import api from '@/api/client';
 import ArtworkCard from '@/components/ArtworkCard.vue';
 import { formatCompactCount } from '@/data/mockShowcase';
 import { useLocaleStore } from '@/stores/locale';
+import { applySeoMeta } from '@/utils/seo';
 
 const route = useRoute();
 const locale = useLocaleStore();
@@ -12,12 +13,25 @@ const profile = ref(null);
 const loading = ref(true);
 const errorMsg = ref('');
 
+const syncProfileSeo = () => {
+  if (!profile.value) return;
+  applySeoMeta({
+    title: `${profile.value.display_name} (@${profile.value.username}) | E-gallery`,
+    description: profile.value.bio || locale.t('publicProfile.noBio'),
+    path: route.path,
+    image: profile.value.avatar_url || undefined,
+    type: 'profile',
+    lang: locale.lang,
+  });
+};
+
 const loadProfile = async () => {
   loading.value = true;
   errorMsg.value = '';
   try {
     const { data } = await api.get(`/auth/users/${route.params.id}`);
     profile.value = data.data;
+    syncProfileSeo();
   } catch (err) {
     errorMsg.value = err.response?.data?.message || locale.t('publicProfile.notFound');
     profile.value = null;
@@ -27,6 +41,7 @@ const loadProfile = async () => {
 };
 
 watch(() => route.params.id, loadProfile);
+watch(() => locale.lang, syncProfileSeo);
 onMounted(loadProfile);
 </script>
 
@@ -50,8 +65,10 @@ onMounted(loadProfile);
               v-if="profile.avatar_url"
               :src="profile.avatar_url"
               @error="profile.avatar_url = ''"
+              loading="lazy"
+              decoding="async"
               class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-stone-200"
-              alt="avatar"
+              :alt="locale.t('card.avatarAlt', { name: profile.display_name })"
             />
             <div
               v-else

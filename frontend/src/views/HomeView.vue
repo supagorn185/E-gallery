@@ -10,6 +10,7 @@ import {
   formatCompactCount,
 } from '@/data/mockShowcase';
 import { useLocaleStore } from '@/stores/locale';
+import { FALLBACK_ARTWORK_IMAGE, toOptimizedImageUrl } from '@/utils/media';
 
 const router = useRouter();
 const locale = useLocaleStore();
@@ -26,12 +27,13 @@ const subscribed = ref(false);
 const newsletterError = ref('');
 
 const defaultBannerImages = [
-  '/images/hero-purple-3d.jpg',
-  '/images/banner-pearl-spiral.jpg',
-  '/images/art-fantasy-landscape.jpg',
+  '/images/hero-purple-3d.webp',
+  '/images/banner-pearl-spiral.webp',
+  '/images/art-fantasy-landscape.webp',
 ];
 
 const dbBanners = ref([]);
+const isDemoFallback = ref(false);
 
 const heroSlides = computed(() => {
   if (dbBanners.value.length > 0 && locale.lang === 'th') {
@@ -41,7 +43,9 @@ const heroSlides = computed(() => {
   return translated.map((s, idx) => ({
     title: s.title,
     subtitle: s.subtitle,
-    image_url: dbBanners.value[idx]?.image_url || defaultBannerImages[idx % defaultBannerImages.length],
+    image_url:
+      toOptimizedImageUrl(dbBanners.value[idx]?.image_url) ||
+      defaultBannerImages[idx % defaultBannerImages.length],
     link_url: dbBanners.value[idx]?.link_url || (idx === 2 ? '/commissions' : '/marketplace'),
   }));
 });
@@ -60,7 +64,8 @@ onMounted(async () => {
       api.get('/settings/public'),
     ]);
     artworks.value = artRes.data?.data || [];
-    artists.value = artistRes.data?.data || [];
+    artists.value = (artistRes.data?.data || []).filter((a) => a.role !== 'admin');
+    isDemoFallback.value = false;
     if (settingsRes.data?.data?.categories?.length) {
       categories.value = settingsRes.data.data.categories.map((c) => ({
         ...c,
@@ -70,7 +75,8 @@ onMounted(async () => {
     if (settingsRes.data?.data?.banners?.length) {
       dbBanners.value = settingsRes.data.data.banners.map((b, idx) => ({
         ...b,
-        image_url: b.image_url || defaultBannerImages[idx % defaultBannerImages.length],
+        image_url:
+          toOptimizedImageUrl(b.image_url) || defaultBannerImages[idx % defaultBannerImages.length],
       }));
     }
     if (settingsRes.data?.data?.fee_rate !== undefined) {
@@ -82,6 +88,7 @@ onMounted(async () => {
   } catch {
     artworks.value = FALLBACK_ARTWORKS;
     artists.value = FALLBACK_ARTISTS;
+    isDemoFallback.value = true;
   }
 });
 
@@ -123,18 +130,18 @@ const handleNewsletter = async () => {
       <div
         class="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-indigo-500/15 blur-3xl"
       ></div>
-      <div class="grid lg:grid-cols-12 gap-6 lg:gap-8 items-center p-5 sm:p-10 lg:p-12">
-        <div class="lg:col-span-7 relative z-10 space-y-4 sm:space-y-5">
-          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/5 text-[11px] sm:text-xs font-medium text-violet-200">
+      <div class="grid lg:grid-cols-12 gap-4 sm:gap-6 lg:gap-8 items-center p-4 sm:p-10 lg:p-12">
+        <div class="lg:col-span-7 relative z-10 space-y-3 sm:space-y-5">
+          <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-white/15 bg-white/5 text-[11px] sm:text-xs font-medium text-violet-200 max-w-full">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0"></span>
             <span class="truncate">{{ locale.t('home.heroBadge') }}</span>
           </div>
 
-          <h1 class="text-2xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.2] whitespace-pre-line">
+          <h1 class="text-xl sm:text-4xl lg:text-[42px] font-extrabold tracking-tight leading-[1.2] whitespace-pre-line">
             {{ heroSlides[heroSlide]?.title }}
           </h1>
 
-          <p class="text-xs sm:text-base text-zinc-300 max-w-xl leading-relaxed">
+          <p class="text-xs sm:text-base text-zinc-200 max-w-xl leading-relaxed">
             {{ heroSlides[heroSlide]?.subtitle }}
           </p>
 
@@ -194,11 +201,14 @@ const handleNewsletter = async () => {
 
         <!-- Curated Preview Frames -->
         <div class="lg:col-span-5 relative z-10">
-          <div v-if="heroSlides[heroSlide]?.image_url" class="aspect-[4/3] rounded-xl overflow-hidden border border-white/15 shadow-lg">
+          <div v-if="heroSlides[heroSlide]?.image_url" class="aspect-[16/9] sm:aspect-[4/3] max-h-48 sm:max-h-none rounded-xl overflow-hidden border border-white/15 shadow-lg">
             <img
               :key="heroSlides[heroSlide].image_url"
               :src="heroSlides[heroSlide].image_url"
-              alt="banner"
+              :alt="heroSlides[heroSlide]?.title || 'E-gallery Showcase'"
+              @error="(e) => { e.target.src = FALLBACK_ARTWORK_IMAGE; }"
+              fetchpriority="high"
+              decoding="async"
               class="w-full h-full object-cover transition-transform duration-700 hover:scale-[1.03]"
             />
           </div>
@@ -306,8 +316,10 @@ const handleNewsletter = async () => {
                   v-if="artist.avatar_url"
                   :src="artist.avatar_url"
                   @error="artist.avatar_url = ''"
+                  loading="lazy"
+                  decoding="async"
                   class="w-9 h-9 rounded-full object-cover border border-stone-200 shrink-0"
-                  alt=""
+                  :alt="locale.t('card.avatarAlt', { name: artist.display_name })"
                 />
                 <div v-else class="w-9 h-9 rounded-full bg-zinc-900 text-white text-xs font-bold flex items-center justify-center shrink-0">
                   {{ artist.display_name.charAt(0) }}

@@ -1,10 +1,11 @@
 <script setup>
 import { reactive, ref } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
 import PasswordInput from '@/components/PasswordInput.vue';
 
+const route = useRoute();
 const router = useRouter();
 const auth = useAuthStore();
 const locale = useLocaleStore();
@@ -23,7 +24,9 @@ const handleSubmit = async () => {
   errorMsg.value = '';
   try {
     await auth.register(form);
-    router.push('/');
+    const rawRedirect = String(route.query.redirect || '');
+    const safeRedirect = rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/';
+    router.push(safeRedirect);
   } catch (err) {
     errorMsg.value =
       err.response?.data?.errors?.[0]?.msg ||

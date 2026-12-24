@@ -2,9 +2,9 @@ import pool from '../config/db.js';
 import { ROLES } from '../middleware/authMiddleware.js';
 import { persistUploadedFile, sendProtectedDownload } from '../utils/fileStorage.js';
 
-export const ARTWORK_SALES_COUNT_SQL = `GREATEST(
-  COALESCE(a.sales_count, 0),
-  (SELECT COUNT(*)
+export const MIN_ARTWORK_PRICE = 50;
+
+export const ARTWORK_SALES_COUNT_SQL = `(SELECT COUNT(*)
    FROM order_items oi
    INNER JOIN orders o ON o.id = oi.order_id
    WHERE oi.artwork_id = a.id
@@ -14,12 +14,20 @@ export const ARTWORK_SALES_COUNT_SQL = `GREATEST(
          SELECT 1 FROM transactions t
          WHERE t.order_id = o.id AND t.type = 'order_payment' AND t.status = 'verified'
        )
-     ))
-)`;
+     ))`;
 
 export const listArtworks = async (req, res, next) => {
   try {
-    const { category, search, sort = 'popular', page = 1, limit = 12, artist_id, include_all } = req.query;
+    const {
+      category,
+      license_type,
+      search,
+      sort = 'newest',
+      page = 1,
+      limit = 12,
+      artist_id,
+      include_all,
+    } = req.query;
     const safeLimit = Math.min(Math.max(Number(limit) || 12, 1), 50);
     const safePage = Math.max(Number(page) || 1, 1);
     const offset = (safePage - 1) * safeLimit;
@@ -30,11 +38,18 @@ export const listArtworks = async (req, res, next) => {
     if (!include_all) {
       conditions.push("a.status = 'published'");
       conditions.push('u.is_active = 1 AND u.is_banned = 0');
+      conditions.push('CHAR_LENGTH(TRIM(a.title)) >= 3');
+      conditions.push('a.price > 0');
     }
 
     if (category && category !== 'all') {
       conditions.push('a.category = ?');
       params.push(category);
+    }
+
+    if (license_type && ['personal', 'commercial'].includes(license_type)) {
+      conditions.push('a.license_type = ?');
+      params.push(license_type);
     }
 
     if (artist_id) {
@@ -43,17 +58,18 @@ export const listArtworks = async (req, res, next) => {
     }
 
     if (search && search.trim()) {
-      conditions.push('(a.title LIKE ? OR a.description LIKE ? OR u.display_name LIKE ?)');
+      conditions.push('(a.title LIKE ? OR a.description LIKE ? OR u.display_name LIKE ? OR u.username LIKE ?)');
       const term = `%${search.trim()}%`;
-      params.push(term, term, term);
+      params.push(term, term, term, term);
     }
 
     const sortMap = {
-      popular: 'sales_count DESC, a.review_count DESC',
-      newest: 'a.created_at DESC',
-      price_asc: 'a.price ASC',
-      price_desc: 'a.price DESC',
-      rating: 'a.rating DESC',
+      popular: 'sales_count DESC, a.created_at DESC',
+      sales_desc: 'sales_count DESC, a.created_at DESC',
+      newest: 'a.created_at DESC, a.id DESC',
+      price_asc: 'a.price ASC, a.created_at DESC',
+      price_desc: 'a.price DESC, a.created_at DESC',
+      rating: 'a.rating DESC, a.created_at DESC',
     };
     const orderBy = sortMap[sort] || sortMap.popular;
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -136,11 +152,38 @@ export const createArtwork = async (req, res, next) => {
       status = 'published',
     } = req.body;
 
+    const cleanTitle = String(title || '').trim();
+    if (cleanTitle.length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'ชื่อผลงานต้องมีความยาวอย่างน้อย 3 ตัวอักษร',
+      });
+    }
+
+    const parsedPrice = Number(price);
+    if (!Number.isFinite(parsedPrice) || parsedPrice < MIN_ARTWORK_PRICE) {
+      return res.status(400).json({
+        success: false,
+        message: `ราคาผลงานต้องมากกว่า 0 และไม่ต่ำกว่า ฿${MIN_ARTWORK_PRICE}`,
+      });
+    }
+
     const parsedStock =
       stock === '' || stock === null || stock === undefined ? 1 : Math.max(0, Math.floor(Number(stock)));
 
     const previewFile = req.files?.preview?.[0];
     const highResFile = req.files?.artwork_file?.[0];
+
+    const rawPreviewUrl = previewFile
+      ? `/uploads/artworks/${previewFile.filename}`
+      : String(req.body.preview_url || '').trim();
+
+    if (status === 'published' && !rawPreviewUrl) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรุณาอัปโหลดรูปภาพตัวอย่างผลงานก่อนเผยแพร่',
+      });
+    }
 
     if (previewFile) {
       await persistUploadedFile(`artworks/${previewFile.filename}`, previewFile);
@@ -149,19 +192,10 @@ export const createArtwork = async (req, res, next) => {
       await persistUploadedFile(`files/${highResFile.filename}`, highResFile);
     }
 
-    const preview_url = previewFile
-      ? `/uploads/artworks/${previewFile.filename}`
-      : req.body.preview_url || '/uploads/artworks/art-1.png';
+    const preview_url = rawPreviewUrl;
     const file_url = highResFile
       ? `files/${highResFile.filename}`
-      : req.body.file_url || 'files/art-1.png';
-
-    if (!title || price === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: 'กรุณาระบุชื่อผลงานและราคา',
-      });
-    }
+      : req.body.file_url || (previewFile ? `artworks/${previewFile.filename}` : '');
 
     const [catRows] = await pool.execute('SELECT id FROM categories WHERE slug = ? LIMIT 1', [
       category,
@@ -176,10 +210,10 @@ export const createArtwork = async (req, res, next) => {
         req.user.id,
         category_id,
         category,
-        title.trim(),
+        cleanTitle,
         description,
         badge,
-        Number(price),
+        parsedPrice,
         Number.isFinite(parsedStock) ? parsedStock : 1,
         preview_url,
         file_url,
@@ -219,6 +253,35 @@ export const updateArtwork = async (req, res, next) => {
     const updates = [];
     const values = [];
     const allowedFields = ['title', 'description', 'category', 'badge', 'price', 'license_type', 'status'];
+
+    if (req.body.title !== undefined) {
+      const cleanTitle = String(req.body.title || '').trim();
+      if (cleanTitle.length < 3) {
+        return res.status(400).json({
+          success: false,
+          message: 'ชื่อผลงานต้องมีความยาวอย่างน้อย 3 ตัวอักษร',
+        });
+      }
+      req.body.title = cleanTitle;
+    }
+
+    if (req.body.price !== undefined) {
+      const parsedPrice = Number(req.body.price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < MIN_ARTWORK_PRICE) {
+        return res.status(400).json({
+          success: false,
+          message: `ราคาผลงานต้องมากกว่า 0 และไม่ต่ำกว่า ฿${MIN_ARTWORK_PRICE}`,
+        });
+      }
+    }
+
+    const targetStatus = req.body.status !== undefined ? req.body.status : artwork.status;
+    if (targetStatus === 'published' && !req.files?.preview?.[0] && !artwork.preview_url) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรุณาอัปโหลดรูปภาพตัวอย่างผลงานก่อนเผยแพร่',
+      });
+    }
 
     for (const field of allowedFields) {
       if (req.body[field] !== undefined) {

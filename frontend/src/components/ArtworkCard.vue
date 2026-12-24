@@ -4,6 +4,12 @@ import { useCartStore } from '@/stores/cart';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
 import { formatCompactCount } from '@/data/mockShowcase';
+import {
+  FALLBACK_ARTWORK_IMAGE,
+  toThumbnailUrl,
+  toOptimizedImageUrl,
+  isDemoShowcaseArtwork,
+} from '@/utils/media';
 
 const props = defineProps({
   artwork: {
@@ -17,9 +23,29 @@ const auth = useAuthStore();
 const locale = useLocaleStore();
 const addedFeedback = ref(false);
 const imgError = ref(false);
+const avatarError = ref(false);
 const showDetail = ref(false);
 const isZoomOpen = ref(false);
 const zoomScale = ref(1);
+
+const thumbSrc = computed(() => {
+  if (imgError.value || !props.artwork.preview_url) return FALLBACK_ARTWORK_IMAGE;
+  return toThumbnailUrl(props.artwork.preview_url) || FALLBACK_ARTWORK_IMAGE;
+});
+
+const fullResSrc = computed(() => {
+  if (imgError.value || !props.artwork.preview_url) return FALLBACK_ARTWORK_IMAGE;
+  return toOptimizedImageUrl(props.artwork.preview_url) || FALLBACK_ARTWORK_IMAGE;
+});
+
+const isDemo = computed(() => isDemoShowcaseArtwork(props.artwork));
+
+const altText = computed(() =>
+  locale.t('card.artAlt', {
+    title: props.artwork.title || 'Artwork',
+    artist: props.artwork.artist_name || 'E-gallery',
+  })
+);
 
 const openDetail = () => {
   showDetail.value = true;
@@ -146,22 +172,23 @@ const handleAddToCart = () => {
 <template>
   <article class="group bg-white/95 backdrop-blur-sm rounded-xl border border-stone-200/90 overflow-hidden flex flex-col transition-all duration-200 hover:-translate-y-0.5 hover:border-violet-300/80 hover:shadow-card">
     <div
+      role="button"
+      tabindex="0"
       @click="openDetail"
-      class="relative aspect-[4/3] overflow-hidden bg-stone-100 cursor-pointer"
+      @keydown.enter.prevent="openDetail"
+      @keydown.space.prevent="openDetail"
+      :aria-label="`${locale.t('card.quickView')}: ${artwork.title}`"
+      class="relative aspect-[4/3] overflow-hidden bg-stone-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-600"
     >
       <img
-        v-if="artwork.preview_url && !imgError && (artwork.preview_url.startsWith('http') || artwork.preview_url.startsWith('/'))"
-        :src="artwork.preview_url"
-        :alt="artwork.title"
+        :src="thumbSrc"
+        :alt="altText"
+        loading="lazy"
+        decoding="async"
         @error="imgError = true"
         class="w-full h-full object-cover object-top group-hover:scale-[1.03] transition-transform duration-300"
         :class="isSoldOut ? 'opacity-60 grayscale-[35%]' : ''"
       />
-      <div v-else class="w-full h-full flex items-center justify-center bg-stone-100 text-stone-400">
-        <svg class="w-10 h-10" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
-          <path stroke-linecap="round" stroke-linejoin="round" d="m2.25 15.75 5.159-5.159a2.25 2.25 0 0 1 3.182 0l5.159 5.159m-1.5-1.5 1.409-1.409a2.25 2.25 0 0 1 3.182 0l2.909 2.909m-18 3.75h16.5a1.5 1.5 0 0 0 1.5-1.5V6a1.5 1.5 0 0 0-1.5-1.5H3.75A1.5 1.5 0 0 0 2.25 6v12a1.5 1.5 0 0 0 1.5 1.5Zm10.5-11.25h.008v.008h-.008V8.25Zm.375 0a.375.375 0 1 1-.75 0 .375.375 0 0 1 .75 0Z" />
-        </svg>
-      </div>
 
       <span
         v-if="badgeLabel(artwork.badge)"
@@ -171,9 +198,19 @@ const handleAddToCart = () => {
         {{ badgeLabel(artwork.badge).text }}
       </span>
 
+      <span
+        v-if="isDemo"
+        class="absolute bottom-2.5 left-2.5 sm:hidden text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-500/95 text-white"
+      >
+        {{ locale.t('card.demoBadge') }}
+      </span>
+
       <button
+        type="button"
         @click.stop="toggleLike"
-        class="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white/90 backdrop-blur-sm flex items-center justify-center text-zinc-600 hover:text-rose-600 transition shadow-sm"
+        class="absolute top-2 right-2 sm:top-2.5 sm:right-2.5 w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-white/95 backdrop-blur-sm flex items-center justify-center text-zinc-700 hover:text-rose-600 transition shadow-sm"
+        :aria-label="liked ? locale.t('card.removeFavAria', { title: artwork.title }) : locale.t('card.addFavAria', { title: artwork.title })"
+        :aria-pressed="liked"
         :title="liked ? locale.t('card.removeFav') : locale.t('card.addFav')"
       >
         <svg class="w-4 h-4" :fill="liked ? '#e11d48' : 'none'" :class="liked ? 'text-rose-600' : ''" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
@@ -187,7 +224,7 @@ const handleAddToCart = () => {
 
       <span
         v-if="!isSoldOut && remainingStock !== null"
-        class="absolute bottom-2.5 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/90 text-zinc-800 backdrop-blur-sm border border-stone-200"
+        class="absolute bottom-2.5 right-2.5 text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/95 text-zinc-800 backdrop-blur-sm border border-stone-200"
       >
         {{ locale.t('card.stockLeft', { count: remainingStock }) }}
       </span>
@@ -202,10 +239,13 @@ const handleAddToCart = () => {
             class="flex items-center gap-1 sm:gap-1.5 min-w-0 hover:text-violet-700 transition"
           >
             <img
-              v-if="artwork.artist_avatar"
+              v-if="artwork.artist_avatar && !avatarError"
               :src="artwork.artist_avatar"
+              @error="avatarError = true"
+              loading="lazy"
+              decoding="async"
               class="w-4 h-4 sm:w-5 sm:h-5 rounded-full object-cover border border-stone-200 shrink-0"
-              alt=""
+              :alt="locale.t('card.avatarAlt', { name: artwork.artist_name || 'Artist' })"
             />
             <div v-else class="w-4 h-4 sm:w-5 sm:h-5 rounded-full bg-zinc-900 text-white text-[9px] sm:text-[10px] font-bold flex items-center justify-center shrink-0">
               {{ (artwork.artist_name || 'A').charAt(0) }}
@@ -232,12 +272,24 @@ const handleAddToCart = () => {
           </span>
         </div>
 
-        <h3
-          @click="openDetail"
-          class="text-xs sm:text-sm font-bold text-zinc-900 line-clamp-1 cursor-pointer hover:text-violet-700 transition"
-        >
-          {{ artwork.title }}
-        </h3>
+        <div class="flex items-start justify-between gap-1.5">
+          <h3
+            role="button"
+            tabindex="0"
+            @click="openDetail"
+            @keydown.enter.prevent="openDetail"
+            @keydown.space.prevent="openDetail"
+            class="text-xs sm:text-sm font-bold text-zinc-900 line-clamp-1 cursor-pointer hover:text-violet-700 transition focus-visible:outline-none focus-visible:text-violet-700"
+          >
+            {{ artwork.title }}
+          </h3>
+          <span
+            v-if="isDemo"
+            class="hidden sm:inline-block shrink-0 text-[9px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200"
+          >
+            {{ locale.t('card.demoBadge') }}
+          </span>
+        </div>
       </div>
 
       <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-stone-100">
@@ -245,17 +297,19 @@ const handleAddToCart = () => {
           <p class="text-sm sm:text-base font-extrabold text-zinc-900 leading-tight truncate">
             ฿{{ Number(artwork.price).toLocaleString() }}
           </p>
-          <p class="sm:hidden text-[10px] text-zinc-400 font-medium leading-tight mt-0.5">
+          <p class="sm:hidden text-[10px] text-zinc-600 font-medium leading-tight mt-0.5">
             {{ locale.t('card.sold') }} {{ formatCompactCount(artwork.sales_count || 0) }}
           </p>
         </div>
         <div class="flex items-center gap-2 shrink-0">
-          <span class="hidden sm:inline text-xs text-zinc-500 font-medium">
+          <span class="hidden sm:inline text-xs text-zinc-600 font-medium">
             {{ locale.t('card.sold') }} {{ formatCompactCount(artwork.sales_count || 0) }}
           </span>
           <button
+            type="button"
             @click="handleAddToCart"
             :disabled="isSoldOut"
+            :aria-label="isSoldOut ? `${artwork.title} — ${locale.t('card.soldOut')}` : locale.t('card.addToCartAria', { title: artwork.title })"
             class="h-7 sm:h-8 px-2 sm:px-2.5 rounded-lg text-[11px] sm:text-xs font-semibold flex items-center gap-1 transition active:scale-95 disabled:opacity-60 disabled:cursor-not-allowed"
             :class="
               isSoldOut
@@ -285,26 +339,28 @@ const handleAddToCart = () => {
     <Teleport to="body">
       <div
         v-if="showDetail"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="artwork.title"
         @click.self="closeDetail"
         class="fixed inset-0 z-50 bg-zinc-950/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
       >
         <div class="bg-white rounded-t-2xl sm:rounded-2xl max-w-2xl w-full max-h-[92dvh] flex flex-col overflow-hidden border border-stone-200 shadow-2xl">
-          <!-- Preview Image with Zoom Trigger -->
+          <!-- High-Res Preview Image with Zoom Trigger (loaded only on Product Detail open) -->
           <div class="bg-zinc-950 relative flex items-center justify-center shrink-0 h-[38vh] sm:h-[420px] overflow-hidden">
             <img
-              v-if="artwork.preview_url && !imgError"
-              :src="artwork.preview_url"
-              :alt="artwork.title"
+              :src="fullResSrc"
+              :alt="altText"
+              @error="imgError = true"
               @click="openZoom"
               class="w-full h-full object-contain cursor-zoom-in transition-transform duration-200 hover:scale-[1.02]"
             />
-            <div v-else class="text-zinc-500 text-xs">{{ locale.t('common.noData') }}</div>
 
             <button
-              v-if="artwork.preview_url && !imgError"
               type="button"
               @click="openZoom"
-              class="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/70 hover:bg-black/85 text-white text-xs font-semibold backdrop-blur-sm border border-white/15 transition"
+              :aria-label="locale.t('card.zoomHint')"
+              class="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-black/75 hover:bg-black/90 text-white text-xs font-semibold backdrop-blur-sm border border-white/15 transition"
             >
               <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="m21 21-4.35-4.35M11 8v6m-3-3h6m4 0a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z" />
@@ -312,10 +368,17 @@ const handleAddToCart = () => {
               <span>{{ locale.t('card.zoomHint') }}</span>
             </button>
 
+            <span
+              v-if="isDemo"
+              class="absolute top-3 left-3 px-2.5 py-1 rounded-md bg-amber-500 text-white text-[11px] font-bold shadow"
+            >
+              {{ locale.t('card.demoBadge') }}
+            </span>
+
             <button
               type="button"
               @click="closeDetail"
-              aria-label="Close"
+              :aria-label="locale.t('common.close')"
               class="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/95 text-zinc-800 hover:bg-white flex items-center justify-center shadow-lg transition"
             >
               <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2">
@@ -372,16 +435,26 @@ const handleAddToCart = () => {
           </div>
 
           <!-- Sticky Bottom Actions -->
-          <div class="px-4 py-3.5 sm:px-6 sm:py-4 bg-stone-50/90 border-t border-stone-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 shrink-0">
-            <button type="button" @click="closeDetail" class="btn-secondary">{{ locale.t('common.close') }}</button>
-            <button
-              type="button"
-              @click="handleAddToCart(); if (!isSoldOut) closeDetail()"
-              :disabled="isSoldOut"
-              class="btn-primary"
+          <div class="px-4 py-3.5 sm:px-6 sm:py-4 bg-stone-50/90 border-t border-stone-200 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-2.5 shrink-0">
+            <router-link
+              v-if="artwork.id && !isDemo"
+              :to="{ name: 'artwork-detail', params: { id: artwork.id } }"
+              @click="closeDetail"
+              class="text-xs font-bold text-violet-700 hover:underline text-center sm:text-left py-1"
             >
-              {{ isSoldOut ? locale.t('card.soldOut') : inCart ? locale.t('card.inCartLong') : locale.t('card.addToCartLong') }}
-            </button>
+              {{ locale.t('card.viewFullPage') }} →
+            </router-link>
+            <div class="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 sm:ml-auto">
+              <button type="button" @click="closeDetail" class="btn-secondary">{{ locale.t('common.close') }}</button>
+              <button
+                type="button"
+                @click="handleAddToCart(); if (!isSoldOut) closeDetail()"
+                :disabled="isSoldOut"
+                class="btn-primary"
+              >
+                {{ isSoldOut ? locale.t('card.soldOut') : inCart ? locale.t('card.inCartLong') : locale.t('card.addToCartLong') }}
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -389,6 +462,9 @@ const handleAddToCart = () => {
       <!-- Fullscreen Zoom Lightbox -->
       <div
         v-if="isZoomOpen"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="artwork.title"
         @click.self="closeZoom"
         class="fixed inset-0 z-[60] bg-black/95 flex flex-col"
       >
@@ -399,6 +475,7 @@ const handleAddToCart = () => {
               type="button"
               @click="adjustZoom(-0.5)"
               class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+              :aria-label="locale.t('card.zoomOut')"
               :title="locale.t('card.zoomOut')"
             >
               −
@@ -408,6 +485,7 @@ const handleAddToCart = () => {
               type="button"
               @click="adjustZoom(0.5)"
               class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold"
+              :aria-label="locale.t('card.zoomIn')"
               :title="locale.t('card.zoomIn')"
             >
               +
@@ -415,6 +493,7 @@ const handleAddToCart = () => {
             <button
               type="button"
               @click="zoomScale = 1"
+              :aria-label="locale.t('card.zoomReset')"
               class="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold hidden sm:inline-flex"
             >
               {{ locale.t('card.zoomReset') }}
@@ -422,6 +501,7 @@ const handleAddToCart = () => {
             <button
               type="button"
               @click="closeZoom"
+              :aria-label="locale.t('common.close')"
               class="ml-2 px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white flex items-center gap-1"
             >
               <span>✕</span>
@@ -435,8 +515,9 @@ const handleAddToCart = () => {
           class="flex-1 overflow-auto flex items-center justify-center p-4 touch-pan-x touch-pan-y touch-pinch-zoom"
         >
           <img
-            :src="artwork.preview_url"
-            :alt="artwork.title"
+            :src="fullResSrc"
+            :alt="altText"
+            @error="imgError = true"
             @click="zoomScale = zoomScale > 1 ? 1 : 2"
             class="max-w-full max-h-full object-contain transition-transform duration-200 select-none"
             :class="zoomScale > 1 ? 'cursor-zoom-out' : 'cursor-zoom-in'"

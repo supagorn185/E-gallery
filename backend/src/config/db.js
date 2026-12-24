@@ -78,16 +78,56 @@ export const testConnection = async () => {
       `);
       await connection.query(`
         UPDATE artworks a
-        SET a.sales_count = GREATEST(
-          COALESCE(a.sales_count, 0),
-          (SELECT COUNT(*)
-           FROM order_items oi
-           INNER JOIN orders o ON o.id = oi.order_id
-           WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed'))
+        SET a.sales_count = (
+          SELECT COUNT(*)
+          FROM order_items oi
+          INNER JOIN orders o ON o.id = oi.order_id
+          WHERE oi.artwork_id = a.id AND o.status IN ('paid', 'completed')
         )
       `);
     } catch (syncErr) {
       console.warn('Sales sync skipped:', syncErr.message);
+    }
+
+    // One-time cleanup of obvious test artworks, unrealistic seeded counters, and Admin-as-artist flag
+    try {
+      const [cleanRows] = await connection.query(
+        "SELECT setting_value FROM platform_settings WHERE setting_key = 'migration_prod_cleanup_v1' LIMIT 1"
+      );
+      if (cleanRows.length === 0) {
+        await connection.query(`
+          DELETE FROM artworks
+          WHERE (
+            CHAR_LENGTH(TRIM(title)) < 3
+            OR LOWER(TRIM(title)) IN ('hh', '้้hh', 'god', 'ลูฟี่', 'พสก', 'test', 'demo')
+            OR price < 50
+          )
+          AND id NOT IN (SELECT DISTINCT artwork_id FROM order_items)
+        `);
+        await connection.query(`
+          UPDATE artworks
+          SET status = 'archived', stock = 0
+          WHERE (
+            CHAR_LENGTH(TRIM(title)) < 3
+            OR LOWER(TRIM(title)) IN ('hh', '้้hh', 'god', 'ลูฟี่', 'พสก', 'test', 'demo')
+            OR price < 50
+          )
+        `);
+        await connection.query('UPDATE artworks SET review_count = 0');
+        await connection.query(`
+          UPDATE users u
+          SET u.total_sales = (
+            (SELECT COUNT(*) FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE oi.artist_id = u.id AND o.status IN ('paid', 'completed')) +
+            (SELECT COUNT(*) FROM commissions c WHERE c.artist_id = u.id AND c.status = 'completed')
+          )
+        `);
+        await connection.query("UPDATE users SET commission_open = 0 WHERE role = 'admin'");
+        await connection.query(
+          "INSERT INTO platform_settings (setting_key, setting_value) VALUES ('migration_prod_cleanup_v1', 'done') ON DUPLICATE KEY UPDATE setting_value = 'done'"
+        );
+      }
+    } catch (cleanErr) {
+      console.warn('Prod cleanup migration skipped:', cleanErr.message);
     }
     // Migrate demo @egallery.test addresses to real Gmail accounts (idempotent, one-time)
     try {

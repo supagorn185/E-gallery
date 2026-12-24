@@ -141,8 +141,10 @@ const handleChangePassword = async () => {
             <img
               v-if="currentAvatar"
               :src="currentAvatar"
+              loading="lazy"
+              decoding="async"
               class="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-stone-200"
-              alt="avatar"
+              :alt="locale.t('card.avatarAlt', { name: auth.user?.display_name || 'User' })"
             />
             <div
               v-else

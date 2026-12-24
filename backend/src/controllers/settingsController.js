@@ -21,9 +21,11 @@ export const getPublicSettings = async (_req, res, next) => {
       'SELECT id, title, subtitle, image_url, link_url, sort_order FROM banners WHERE is_active = 1 ORDER BY sort_order ASC, id ASC'
     );
 
-    const [[artRow]] = await pool.query("SELECT COUNT(*) AS total FROM artworks WHERE status = 'published'");
+    const [[artRow]] = await pool.query(
+      "SELECT COUNT(*) AS total FROM artworks a INNER JOIN users u ON u.id = a.artist_id WHERE a.status = 'published' AND u.is_active = 1 AND u.is_banned = 0 AND CHAR_LENGTH(TRIM(a.title)) >= 3 AND a.price > 0"
+    );
     const [[artistRow]] = await pool.query(
-      "SELECT COUNT(*) AS total FROM users WHERE (role = 'artist' OR (role = 'admin' AND commission_open = 1)) AND is_active = 1 AND is_banned = 0"
+      "SELECT COUNT(*) AS total FROM users WHERE role = 'artist' AND is_active = 1 AND is_banned = 0"
     );
     const [[completedRow]] = await pool.query(
       `SELECT (

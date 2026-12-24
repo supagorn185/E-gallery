@@ -1,10 +1,13 @@
 import fs from 'fs';
 import path from 'path';
+import { Jimp, JimpMime } from 'jimp';
 import pool from '../config/db.js';
 import { UPLOAD_ROOT } from '../middleware/uploadMiddleware.js';
 
 const CHUNK_SIZE = 768 * 1024; // 768 KB per chunk (safely under TiDB 6MB row limit)
 const PUBLIC_FOLDERS = new Set(['artworks', 'avatars', 'slips', 'refs', 'drafts', 'banners']);
+const THUMB_MAX_WIDTH = 520;
+const thumbMemoryCache = new Map();
 
 let tablesReadyPromise = null;
 
@@ -124,6 +127,64 @@ export const loadPersistedFile = async (storageKey, { warmCache = true } = {}) =
   }
 
   return { mimeType, buffer };
+};
+
+const createOrLoadThumbnail = async (folder, filename) => {
+  const cacheKey = `${folder}/${filename}`;
+  if (thumbMemoryCache.has(cacheKey)) {
+    return thumbMemoryCache.get(cacheKey);
+  }
+
+  const diskPath = path.resolve(UPLOAD_ROOT, folder, filename);
+  let sourceBuf = null;
+  if (diskPath.startsWith(UPLOAD_ROOT) && fs.existsSync(diskPath)) {
+    sourceBuf = await fs.promises.readFile(diskPath);
+  } else {
+    const persisted = await loadPersistedFile(cacheKey);
+    if (persisted?.buffer) sourceBuf = persisted.buffer;
+  }
+
+  if (!sourceBuf) return null;
+
+  try {
+    const image = await Jimp.fromBuffer(sourceBuf);
+    if (image.bitmap.width > THUMB_MAX_WIDTH) {
+      image.resize({ w: THUMB_MAX_WIDTH });
+    }
+    const thumbBuf = await image.getBuffer(JimpMime.jpeg, { quality: 78 });
+    const result = { mimeType: 'image/jpeg', buffer: thumbBuf };
+    if (thumbMemoryCache.size > 150) {
+      const firstKey = thumbMemoryCache.keys().next().value;
+      thumbMemoryCache.delete(firstKey);
+    }
+    thumbMemoryCache.set(cacheKey, result);
+    return result;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Intercepts /uploads/:folder/:filename?thumb=1 before express.static so cards load lightweight thumbnails.
+ */
+export const serveThumbIfRequested = async (req, res, next) => {
+  try {
+    if (req.query.thumb !== '1') return next();
+    const folder = String(req.params.folder || '');
+    const filename = String(req.params.filename || '');
+    if (folder !== 'artworks' && folder !== 'avatars') return next();
+    if (!filename || path.basename(filename) !== filename) return next();
+
+    const thumb = await createOrLoadThumbnail(folder, filename);
+    if (!thumb) return next();
+
+    res.setHeader('Content-Type', thumb.mimeType);
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    return res.send(thumb.buffer);
+  } catch {
+    return next();
+  }
 };
 
 /**

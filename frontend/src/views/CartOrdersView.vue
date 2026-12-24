@@ -210,6 +210,10 @@ onMounted(loadData);
             <span>{{ locale.t('cart.grandTotal') }}</span>
             <span class="text-violet-700">฿{{ grandTotal.toLocaleString() }}</span>
           </div>
+          <p class="text-[11px] text-zinc-500 pt-1">
+            {{ locale.t('marketplace.feeNotice', { percent: Math.round(feeRate * 100) }) }}
+            · <router-link to="/terms" class="text-violet-700 font-semibold hover:underline">{{ locale.t('nav.terms') }}</router-link>
+          </p>
         </div>
 
         <button

@@ -10,12 +10,13 @@ const auth = useAuthStore();
 const artists = ref(FALLBACK_ARTISTS);
 const searchText = ref('');
 const openOnly = ref(false);
-const adminCommissionOpen = ref(Boolean(auth.user?.commission_open));
-const togglingCommission = ref(false);
+const loading = ref(false);
+const isDemoFallback = ref(false);
 
 const filteredArtists = computed(() => {
   const q = searchText.value.trim().toLowerCase();
   return artists.value.filter((artist) => {
+    if (artist.role === 'admin') return false;
     const isOpen = artist.commission_open && (artist.available_slots ?? 1) > 0;
     if (openOnly.value && !isOpen) return false;
     if (q) {
@@ -28,36 +29,22 @@ const filteredArtists = computed(() => {
 });
 
 const fetchArtists = async () => {
+  loading.value = true;
   try {
     const { data } = await api.get('/artists?limit=30');
-    if (data.data) artists.value = data.data;
+    if (data.data) {
+      artists.value = data.data.filter((a) => a.role !== 'admin');
+      isDemoFallback.value = false;
+    }
   } catch {
-    // fallback
-  }
-};
-
-const toggleAdminCommission = async () => {
-  if (auth.role !== 'admin' || togglingCommission.value) return;
-  togglingCommission.value = true;
-  try {
-    const nextOpen = !adminCommissionOpen.value;
-    const { data } = await api.put('/artists/me/commission-settings', {
-      commission_open: nextOpen,
-    });
-    adminCommissionOpen.value = Boolean(data?.data?.commission_open ?? nextOpen);
-    await Promise.all([auth.fetchMe(), fetchArtists()]);
+    artists.value = FALLBACK_ARTISTS;
+    isDemoFallback.value = true;
   } finally {
-    togglingCommission.value = false;
+    loading.value = false;
   }
 };
 
-onMounted(async () => {
-  await fetchArtists();
-  if (auth.role === 'admin') {
-    const me = await auth.fetchMe();
-    if (me) adminCommissionOpen.value = Boolean(me.commission_open);
-  }
-});
+onMounted(fetchArtists);
 </script>
 
 <template>
@@ -71,12 +58,14 @@ onMounted(async () => {
         <input
           v-model="searchText"
           type="text"
+          :aria-label="locale.t('artists.searchPlaceholder')"
           :placeholder="locale.t('artists.searchPlaceholder')"
           class="field-input w-full sm:w-52 py-2"
         />
         <button
           type="button"
           @click="openOnly = !openOnly"
+          :aria-pressed="openOnly"
           class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap"
           :class="
             openOnly
@@ -86,24 +75,14 @@ onMounted(async () => {
         >
           {{ locale.t('artists.openOnly') }}
         </button>
-        <button
-          v-if="auth.role === 'admin'"
-          type="button"
-          :disabled="togglingCommission"
-          @click="toggleAdminCommission"
-          class="px-3.5 py-2 rounded-lg text-xs font-bold border transition whitespace-nowrap disabled:opacity-60"
-          :class="
-            adminCommissionOpen
-              ? 'bg-amber-500 text-white border-amber-500 shadow-sm hover:bg-amber-600'
-              : 'bg-white text-zinc-700 border-stone-200 hover:border-amber-400'
-          "
-        >
-          {{ adminCommissionOpen ? locale.t('artists.adminOpenToggleOn') : locale.t('artists.adminOpenToggleOff') }}
-        </button>
         <router-link to="/commissions" class="btn-primary text-xs w-full sm:w-auto whitespace-nowrap">
           {{ locale.t('artists.goCommission') }}
         </router-link>
       </div>
+    </div>
+
+    <div v-if="isDemoFallback" class="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold">
+      {{ locale.t('card.demoBadge') }} — {{ locale.t('marketplace.demoBannerNotice') }}
     </div>
 
     <div v-if="filteredArtists.length === 0" class="surface-panel p-10 text-center space-y-2">
@@ -125,8 +104,10 @@ onMounted(async () => {
               v-if="artist.avatar_url"
               :src="artist.avatar_url"
               @error="artist.avatar_url = ''"
+              loading="lazy"
+              decoding="async"
               class="w-12 h-12 rounded-xl object-cover shrink-0 border border-stone-200"
-              alt="artist"
+              :alt="locale.t('card.avatarAlt', { name: artist.display_name })"
             />
             <div
               v-else

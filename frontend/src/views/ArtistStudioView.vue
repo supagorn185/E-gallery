@@ -4,6 +4,7 @@ import api from '@/api/client';
 import { useAuthStore } from '@/stores/auth';
 import { useLocaleStore } from '@/stores/locale';
 import { CATEGORIES } from '@/data/mockShowcase';
+import { FALLBACK_ARTWORK_IMAGE, toThumbnailUrl } from '@/utils/media';
 
 const auth = useAuthStore();
 const locale = useLocaleStore();
@@ -90,9 +91,24 @@ const resetArtForm = () => {
 const saveArtwork = async () => {
   message.value = '';
   errorMsg.value = '';
+
+  const cleanTitle = String(artForm.title || '').trim();
+  if (cleanTitle.length < 3) {
+    errorMsg.value = locale.lang === 'en' ? 'Artwork title must be at least 3 characters' : 'ชื่อผลงานต้องมีความยาวอย่างน้อย 3 ตัวอักษร';
+    return;
+  }
+  if (!Number.isFinite(Number(artForm.price)) || Number(artForm.price) < 50) {
+    errorMsg.value = locale.lang === 'en' ? 'Price must be at least ฿50' : 'ราคาผลงานต้องไม่ต่ำกว่า 50 บาท';
+    return;
+  }
+  if (!artForm.editingId && !previewFile.value) {
+    errorMsg.value = locale.lang === 'en' ? 'Please upload a preview image before publishing' : 'กรุณาอัปโหลดรูปภาพตัวอย่างผลงานก่อนเผยแพร่';
+    return;
+  }
+
   try {
     const fd = new FormData();
-    fd.append('title', artForm.title);
+    fd.append('title', cleanTitle);
     fd.append('category', artForm.category);
     fd.append('price', artForm.price);
     fd.append('stock', artForm.stock === '' || artForm.stock === null ? '1' : String(artForm.stock));
@@ -388,7 +404,7 @@ onMounted(loadAll);
         </div>
         <div>
           <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.artTitleLabel') }}</label>
-          <input v-model="artForm.title" type="text" required class="field-input" />
+          <input v-model="artForm.title" type="text" minlength="3" required class="field-input" />
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
@@ -399,7 +415,7 @@ onMounted(loadAll);
           </div>
           <div>
             <label class="block text-xs font-bold text-zinc-700 mb-1">{{ locale.t('studio.priceLabel') }}</label>
-            <input v-model.number="artForm.price" type="number" min="0" required class="field-input" />
+            <input v-model.number="artForm.price" type="number" min="50" required class="field-input" />
           </div>
         </div>
         <div>
@@ -451,7 +467,14 @@ onMounted(loadAll);
         <h2 class="text-lg font-extrabold text-zinc-900 pb-3 border-b border-stone-100">{{ locale.t('studio.myArtworksTitle', { count: artworks.length }) }}</h2>
         <div v-for="art in artworks" :key="art.id" class="p-3.5 rounded-lg bg-[#FAF9F7] border border-stone-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div class="flex items-center gap-3 min-w-0">
-            <img :src="art.preview_url" class="w-14 h-11 rounded-md object-cover bg-stone-200 shrink-0" alt="" />
+            <img
+              :src="toThumbnailUrl(art.preview_url) || FALLBACK_ARTWORK_IMAGE"
+              @error="(e) => { e.target.src = FALLBACK_ARTWORK_IMAGE; }"
+              loading="lazy"
+              decoding="async"
+              class="w-14 h-11 rounded-md object-cover bg-stone-200 shrink-0"
+              :alt="locale.t('card.artAlt', { title: art.title, artist: auth.user?.display_name || 'Artist' })"
+            />
             <div class="min-w-0">
               <p class="text-sm font-bold text-zinc-900 truncate">{{ art.title }}</p>
               <p class="text-xs text-zinc-500">

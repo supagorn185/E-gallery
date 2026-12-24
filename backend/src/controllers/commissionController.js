@@ -61,11 +61,29 @@ export const createCommission = async (req, res, next) => {
         message: 'กรุณาระบุศิลปิน หัวข้องาน และรายละเอียดบรีฟงาน',
       });
     }
+    if (String(title).trim().length < 3) {
+      return res.status(400).json({
+        success: false,
+        message: 'หัวข้องานต้องมีความยาวอย่างน้อย 3 ตัวอักษร',
+      });
+    }
+    if (String(brief).trim().length < 5) {
+      return res.status(400).json({
+        success: false,
+        message: 'กรุณาระบุรายละเอียดบรีฟงานอย่างน้อย 5 ตัวอักษร',
+      });
+    }
+    if (budget !== undefined && budget !== '' && (!Number.isFinite(Number(budget)) || Number(budget) < 100)) {
+      return res.status(400).json({
+        success: false,
+        message: 'ราคาค่าจ้างขั้นต่ำต้องไม่น้อยกว่า 100 บาท',
+      });
+    }
 
     const [[artistRow]] = await conn.execute(
       `SELECT id, commission_open, max_queue, commission_starting_price
        FROM users
-       WHERE id = ? AND role IN ('artist', 'admin') AND is_active = 1 AND is_banned = 0
+       WHERE id = ? AND role = 'artist' AND is_active = 1 AND is_banned = 0
        LIMIT 1`,
       [Number(artist_id)]
     );

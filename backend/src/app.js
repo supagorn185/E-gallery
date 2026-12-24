@@ -14,7 +14,7 @@ import transactionRoutes from './routes/transactionRoutes.js';
 import adminRoutes from './routes/adminRoutes.js';
 import settingsRoutes from './routes/settingsRoutes.js';
 import { UPLOAD_ROOT } from './middleware/uploadMiddleware.js';
-import { servePersistedUpload } from './utils/fileStorage.js';
+import { servePersistedUpload, serveThumbIfRequested } from './utils/fileStorage.js';
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js';
 
 const app = express();
@@ -55,14 +55,23 @@ const authLimiter = rateLimit({
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
 
+// Serve resized thumbnails when ?thumb=1 is requested before falling back to static full-res uploads
+app.get('/uploads/:folder/:filename', serveThumbIfRequested);
+
 // Public static uploads (high-res files/ and finals/ are protected by authenticated download endpoints)
-app.use('/uploads/artworks', express.static(path.join(UPLOAD_ROOT, 'artworks')));
-app.use('/uploads/avatars', express.static(path.join(UPLOAD_ROOT, 'avatars')));
+app.use('/uploads/artworks', express.static(path.join(UPLOAD_ROOT, 'artworks'), { maxAge: '7d' }));
+app.use('/uploads/avatars', express.static(path.join(UPLOAD_ROOT, 'avatars'), { maxAge: '7d' }));
 app.use('/uploads/slips', express.static(path.join(UPLOAD_ROOT, 'slips')));
 app.use('/uploads/refs', express.static(path.join(UPLOAD_ROOT, 'refs')));
 app.use('/uploads/drafts', express.static(path.join(UPLOAD_ROOT, 'drafts')));
-app.use('/uploads/banners', express.static(path.join(UPLOAD_ROOT, 'banners')));
+app.use('/uploads/banners', express.static(path.join(UPLOAD_ROOT, 'banners'), { maxAge: '7d' }));
 app.get('/uploads/:folder/:filename', servePersistedUpload);
+
+app.get('/robots.txt', (_req, res) => {
+  res
+    .type('text/plain')
+    .send('User-agent: *\nAllow: /\n\nSitemap: https://e-gallery-one.vercel.app/sitemap.xml\n');
+});
 
 app.get('/api/health', (_req, res) => {
   res.json({
